@@ -2,11 +2,27 @@
 
 **Full Title:** Prospective Observational Validation of a Machine-Learning–Based Severity Prediction System (PenuX) in Adults Admitted with Acute Pancreatitis: A Stage I Cohort Study
 
-**Protocol Version:** 1.0  
+**Protocol Version:** 1.0 + proposed amendment 1.1  
 **Date:** June 2026  
 **Principal Investigator:** Netanel Stern, PenuX Research Initiative  
 **Contact:** nsh531@gmail.com | +972-55-970-8708  
 **ClinicalTrials.gov:** [Pending Registration]
+
+---
+
+## Proposed amendment 1.1 — 5 December 2026 (pending review)
+
+This AI-assisted draft amendment supersedes conflicting language in sections 1–9 and 14 of version 1.0 only after clinical, statistical and ethics review. The earlier performance numbers and AUC-based progression rule are not evidence of SAP-specific clinical validity. No approval, registration or external validation is claimed.
+
+- **Historical prior:** define local baseline as confirmed SAP events / consecutive eligible AP admissions with ascertainable outcomes in a prespecified historical period, separated by patient and time from validation. Report counts, dates, exclusions, missing outcomes, case mix and 95% Wilson intervals. Report both local and pooled historical estimates. Prefer a representative local estimate if adequately precise; proposed precision rule is interval width ≤6 percentage points, subject to review. Use a representative pooled prior when local precision is inadequate; if neither is adequate, mark unavailable. Report pooled site composition and heterogeneity. Do not estimate prior from subjective patient severity, enriched samples or validation outcomes.
+- **Endpoint and landmarks:** SAP is persistent organ failure >48 hours using modified Marshall score ≥2 in respiratory, renal or cardiovascular systems. Follow duration longitudinally, not merely at 48 hours. Prespecify handling of early death, transfer, missing outcomes and separate admission/24-hour at-risk populations. Collect routinely available physiological and laboratory variables; avoid future information.
+- **Primary reporting:** freeze model, label direction (SAP=1), preprocessing and operating thresholds before independent evaluation. Report LR+=sensitivity/(1−specificity), LR−=(1−sensitivity)/specificity, and post-test probability=p×LR/(1−p+p×LR), using local and pooled historical priors. Report 2×2 counts, missed cases and 95% intervals propagating uncertainty in both prior and LR; prespecify zero-cell handling. Assess transportability and site-specific LRs; do not double-count evidence by applying an LR to an already calibrated probability.
+- **Secondary reporting:** AUROC, AUPRC, calibration intercept/slope/curve, Brier score, sensitivity, specificity, PPV/NPV, decision-curve net benefit and coverage. Compare available standard scores on the same cohort and appropriate time windows.
+- **Sample size:** for historical prior precision ±3 percentage points, approximate n=1.96²p(1−p)/0.03²: 545 at assumed prevalence 15%, 683 at 20%. Confirm Wilson precision, clustering and missingness. Independent validation requires a separate precision-based calculation for both LRs, calibration and other metrics. The original 180-patient example at 25% prevalence yields 45 expected SAP cases, not 80. The original sample-size target and AUC-only success gate are withdrawn as sufficient criteria.
+- **Sequence:** verify public label mapping and provenance; overlapping single-origin datasets are not independent external validation. Repeat development/optimisation on larger suitable data before independent retrospective validation and subsequently prospective silent-mode evaluation, each subject to required approvals. No treating clinician sees predictions. No clinical decision or treatment is driven by the tool. Sepsis/step-up research is separate.
+- **Governance:** request approved aggregate historical counts first; patient-level data only under institutional data-use and ethics approval. Freeze thresholds and analysis before evaluation. Institutional PI and clinical/biostatistical review required. No external adviser endorsement is implied.
+
+Public summary: [Baseline-risk protocol amendment](https://penux.uk/protocol-baseline-risk.html).
 
 ---
 
