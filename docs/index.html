@@ -142,7 +142,7 @@
       <p>PenuX-AP-Severity הוא פרויקט מחקר פתוח לפיתוח מודל המבוסס על 24 השעות הראשונות, לצורך חיזוי כשל איברים מתמשך. מפרט בית החולים אינו תלוי בנתוני הדמיה מובנים ומגדיר טיפול מפורש ברשומות חלקיות.</p>
     </div>
     <div class="buttons">
-      <a class="btn btn-white" href="protocol-baseline-risk.html"><span class="t-en">Baseline-risk protocol update</span><span class="t-he">עדכון פרוטוקול סיכון בסיסי</span></a>
+      <a class="btn btn-white" href="protocol-baseline-risk.html"><span class="t-en">Proposed protocol v1.2 — 6 December 2026</span><span class="t-he">פרוטוקול מוצע גרסה 1.2 — 6 בדצמבר 2026</span></a>
       <a class="btn btn-white" href="hospital-data.html">📋 <span class="t-en">Hospital data specification</span><span class="t-he">מפרט נתוני בית החולים</span></a>
       <a class="btn btn-outline" href="api.html">⚙️ <span class="t-en">API, validator & model</span><span class="t-he">API, בודק זכאות והמודל</span></a>
       <a class="btn btn-outline" href="https://github.com/netanelcyber/penuX" target="_blank" rel="noopener">GitHub</a>
@@ -160,7 +160,7 @@
 </div>
 
 <main>
-<section id="status">
+<section id="protocol-v12"><div class="container"><div class="section-head block t-en"><h2>Proposed research protocol 1.2</h2><p>Background, rationale, hypothesis and aims · 6 December 2026 · draft for clinical and statistical review.</p></div><div class="section-head block t-he"><h2>פרוטוקול מחקר מוצע 1.2</h2><p>רקע, הצדקה, השערה ומטרות · 6 בדצמבר 2026 · טיוטה לביקורת קלינית וסטטיסטית.</p></div><div class="notice notice-warn block t-en"><strong>Historical results require correction.</strong> The original exploratory 722-record analysis has a severity-label direction issue. Class-dependent results must not be treated as SAP performance. No independent external or prospective validation has been completed. Do not enter real patient data into public tools.</div><div class="notice notice-warn block t-he"><strong>תוצאות עבר מחייבות תיקון.</strong> בניתוח החקרני של 722 רשומות זוהתה בעיה בכיוון תוויות החומרה. אין לפרש את המדדים התלויים בסיווג כביצועי SAP. טרם הושלם אימות עצמאי או פרוספקטיבי. אין להזין נתוני מטופלים אמיתיים לכלים הציבוריים.</div><p class="block t-en">Hypothesis: a frozen model may provide prognostic information on persistent organ failure lasting more than 48 hours. Primary aim: independently estimate likelihood ratios, post-test risks with historical hospital priors, and missed cases. Secondary aims: calibration, discrimination, time-matched comparison and site heterogeneity. Retrospective external validation precedes any prospective silent-mode study.</p><p class="block t-he">השערה: מודל מוקפא עשוי לספק מידע פרוגנוסטי על כשל איברים מתמשך מעל 48 שעות. המטרה הראשית היא אומדן יחסי נראות, סיכון לאחר הבדיקה ומקרים שהוחמצו בעוקבה עצמאית; מטרות משניות הן כיול, הבחנה, השוואה באותו זמן מדידה ושונות בין מרכזים. אימות רטרוספקטיבי עצמאי קודם למחקר פרוספקטיבי סמוי.</p><a class="btn btn-soft" href="protocol-baseline-risk.html"><span class="t-en">Read full proposed protocol</span><span class="t-he">לפרוטוקול המוצע</span></a></div></section><section id="status">
   <div class="container">
     <div class="section-head block t-en">
       <h2>Current study status</h2>
@@ -272,7 +272,7 @@
       <a class="link-card" href="hospital-data.html"><span>📋</span><strong><span class="t-en">Hospital data specification</span><span class="t-he">מפרט נתוני בית החולים</span></strong><span class="t-en">Eligibility, missing data, demographics, comorbidities, vital signs, medications and TOP 48 labs.</span><span class="t-he">זכאות, חוסרים, דמוגרפיה, מחלות רקע, מדדים חיוניים, תרופות ו־TOP 48 בדיקות.</span></a>
       <a class="link-card" href="api.html"><span>⚙️</span><strong><span class="t-en">API & model documentation</span><span class="t-he">תיעוד API והמודל</span></strong><span class="t-en">Interactive eligibility validator, hospital request contract and training instructions.</span><span class="t-he">בודק זכאות אינטראקטיבי, חוזה קלט והוראות אימון.</span></a>
       <a class="link-card" href="review.html"><span>📖</span><strong><span class="t-en">Scientific review</span><span class="t-he">סקירה מדעית</span></strong><span class="t-en">Background, public-data experiments, limitations and research context.</span><span class="t-he">רקע, ניסויים בנתונים ציבוריים, מגבלות והקשר מחקרי.</span></a>
-      <a class="link-card" href="models.html"><span>📊</span><strong><span class="t-en">Exploratory model results</span><span class="t-he">תוצאות מודלים חקרניות</span></strong><span class="t-en">Cross-validated public-cohort results; not an external hospital validation.</span><span class="t-he">תוצאות Cross-Validation בעוקבות ציבוריות; לא אימות חיצוני בבית חולים.</span></a>
+      <a class="link-card" href="models.html"><span>📊</span><strong><span class="t-en">Exploratory model results</span><span class="t-he">תוצאות מודלים חקרניות</span></strong><span class="t-en">Historical exploratory results; label-direction correction required. Not SAP-specific evidence or independent validation.</span><span class="t-he">תוצאות עבר חקרניות המחייבות תיקון כיוון תוויות; לא ראיות לביצועי SAP או אימות חיצוני.</span></a>
     </div>
   </div>
 </section>
