@@ -1,0 +1,312 @@
+{
+  "status": "exploratory_internal_oof_only",
+  "method": "Fixed eight-variable L2 logistic regression; 5 grouped folds; seed 42; 600 gradient iterations, LR=0.05, L2=0.01; train-fold median/standardization and missingness indicators; exact row duplicates excluded. Identical selected predictor vectors kept together. No threshold selection or clinical deployment.",
+  "limitations": [
+    "Published label definitions and record counts checked; no patient-level independent identification or outcome adjudication; predictor timestamps/units unverified at record level.",
+    "Both data sources share hospital and overlapping calendar periods; no external validation or pooling.",
+    "Thresholds are illustrative, not clinically agreed or optimized. No post-test risks using these sample fractions. Wilson intervals ignore fold/model dependence and are descriptive only.",
+    "No probability calibration, clinical benefit, or validation of previous model family established. No fitted model or patient-level predictions exported."
+  ],
+  "results": [
+    {
+      "dataset": "ap_lnn_sanitized.csv",
+      "source_doi": "10.1038/s41598-025-01218-5",
+      "raw_label_zero_is_sap": true,
+      "raw_records": 722,
+      "raw_sap": 137,
+      "exact_duplicate_rows_excluded": 2,
+      "analysis_records": 720,
+      "analysis_sap": 137,
+      "feature_names": [
+        "白细胞",
+        "肌酐",
+        "钙",
+        "葡萄糖",
+        "乳酸脱氢酶",
+        "白蛋白",
+        "C反应蛋白",
+        "红细胞压积"
+      ],
+      "missing_counts": {
+        "白细胞": 0,
+        "肌酐": 0,
+        "钙": 0,
+        "葡萄糖": 0,
+        "乳酸脱氢酶": 0,
+        "白蛋白": 0,
+        "C反应蛋白": 0,
+        "红细胞压积": 0
+      },
+      "folds": [
+        {
+          "train": 560,
+          "test": 160,
+          "test_sap": 29
+        },
+        {
+          "train": 580,
+          "test": 140,
+          "test_sap": 27
+        },
+        {
+          "train": 580,
+          "test": 140,
+          "test_sap": 27
+        },
+        {
+          "train": 580,
+          "test": 140,
+          "test_sap": 27
+        },
+        {
+          "train": 580,
+          "test": 140,
+          "test_sap": 27
+        }
+      ],
+      "metrics": {
+        "auroc": 0.775044,
+        "average_precision": 0.496319,
+        "brier": 0.126159,
+        "mean_predicted_risk": 0.194108,
+        "thresholds": [
+          {
+            "threshold": 0.1,
+            "tp": 122,
+            "tn": 236,
+            "fp": 347,
+            "fn": 15,
+            "sensitivity": 0.890511,
+            "sensitivity_wilson_descriptive": [
+              0.827202,
+              0.932517
+            ],
+            "specificity": 0.404803,
+            "specificity_wilson_descriptive": [
+              0.365707,
+              0.445144
+            ],
+            "ppv": 0.260128,
+            "npv": 0.940239,
+            "lr_plus": 1.496161,
+            "lr_minus": 0.270475
+          },
+          {
+            "threshold": 0.2,
+            "tp": 91,
+            "tn": 449,
+            "fp": 134,
+            "fn": 46,
+            "sensitivity": 0.664234,
+            "sensitivity_wilson_descriptive": [
+              0.581631,
+              0.737877
+            ],
+            "specificity": 0.770154,
+            "specificity_wilson_descriptive": [
+              0.7343,
+              0.802472
+            ],
+            "ppv": 0.404444,
+            "npv": 0.907071,
+            "lr_plus": 2.889912,
+            "lr_minus": 0.435973
+          },
+          {
+            "threshold": 0.3,
+            "tp": 68,
+            "tn": 520,
+            "fp": 63,
+            "fn": 69,
+            "sensitivity": 0.49635,
+            "sensitivity_wilson_descriptive": [
+              0.413876,
+              0.579024
+            ],
+            "specificity": 0.891938,
+            "specificity_wilson_descriptive": [
+              0.864124,
+              0.914622
+            ],
+            "ppv": 0.519084,
+            "npv": 0.882852,
+            "lr_plus": 4.593211,
+            "lr_minus": 0.564669
+          },
+          {
+            "threshold": 0.5,
+            "tp": 30,
+            "tn": 563,
+            "fp": 20,
+            "fn": 107,
+            "sensitivity": 0.218978,
+            "sensitivity_wilson_descriptive": [
+              0.157915,
+              0.295371
+            ],
+            "specificity": 0.965695,
+            "specificity_wilson_descriptive": [
+              0.947608,
+              0.977685
+            ],
+            "ppv": 0.6,
+            "npv": 0.840299,
+            "lr_plus": 6.383212,
+            "lr_minus": 0.808767
+          }
+        ]
+      },
+      "source_blob_sha": "c53dd2bb7cef386e76afb5c98afad8d05b0e947a"
+    },
+    {
+      "dataset": "ap_multiml_sanitized.csv",
+      "source_doi": "10.3389/fcimb.2026.1760036",
+      "raw_label_zero_is_sap": true,
+      "raw_records": 1289,
+      "raw_sap": 204,
+      "exact_duplicate_rows_excluded": 1,
+      "analysis_records": 1288,
+      "analysis_sap": 204,
+      "feature_names": [
+        "WBC",
+        "Cr",
+        "Ca",
+        "Glu",
+        "LDH",
+        "ALB",
+        "CRP",
+        "HCT"
+      ],
+      "missing_counts": {
+        "WBC": 0,
+        "Cr": 0,
+        "Ca": 0,
+        "Glu": 0,
+        "LDH": 0,
+        "ALB": 0,
+        "CRP": 0,
+        "HCT": 0
+      },
+      "folds": [
+        {
+          "train": 1030,
+          "test": 258,
+          "test_sap": 41
+        },
+        {
+          "train": 1030,
+          "test": 258,
+          "test_sap": 41
+        },
+        {
+          "train": 1030,
+          "test": 258,
+          "test_sap": 41
+        },
+        {
+          "train": 1031,
+          "test": 257,
+          "test_sap": 40
+        },
+        {
+          "train": 1031,
+          "test": 257,
+          "test_sap": 41
+        }
+      ],
+      "metrics": {
+        "auroc": 0.83398,
+        "average_precision": 0.529108,
+        "brier": 0.102051,
+        "mean_predicted_risk": 0.162524,
+        "thresholds": [
+          {
+            "threshold": 0.1,
+            "tp": 179,
+            "tn": 637,
+            "fp": 447,
+            "fn": 25,
+            "sensitivity": 0.877451,
+            "sensitivity_wilson_descriptive": [
+              0.825351,
+              0.915598
+            ],
+            "specificity": 0.587638,
+            "specificity_wilson_descriptive": [
+              0.558075,
+              0.616583
+            ],
+            "ppv": 0.285942,
+            "npv": 0.962236,
+            "lr_plus": 2.127868,
+            "lr_minus": 0.208545
+          },
+          {
+            "threshold": 0.2,
+            "tp": 127,
+            "tn": 911,
+            "fp": 173,
+            "fn": 77,
+            "sensitivity": 0.622549,
+            "sensitivity_wilson_descriptive": [
+              0.554343,
+              0.686225
+            ],
+            "specificity": 0.840406,
+            "specificity_wilson_descriptive": [
+              0.817408,
+              0.861
+            ],
+            "ppv": 0.423333,
+            "npv": 0.922065,
+            "lr_plus": 3.900827,
+            "lr_minus": 0.449129
+          },
+          {
+            "threshold": 0.3,
+            "tp": 100,
+            "tn": 996,
+            "fp": 88,
+            "fn": 104,
+            "sensitivity": 0.490196,
+            "sensitivity_wilson_descriptive": [
+              0.422415,
+              0.55834
+            ],
+            "specificity": 0.918819,
+            "specificity_wilson_descriptive": [
+              0.901043,
+              0.933637
+            ],
+            "ppv": 0.531915,
+            "npv": 0.905455,
+            "lr_plus": 6.038324,
+            "lr_minus": 0.554847
+          },
+          {
+            "threshold": 0.5,
+            "tp": 57,
+            "tn": 1056,
+            "fp": 28,
+            "fn": 147,
+            "sensitivity": 0.279412,
+            "sensitivity_wilson_descriptive": [
+              0.22235,
+              0.344627
+            ],
+            "specificity": 0.97417,
+            "specificity_wilson_descriptive": [
+              0.962921,
+              0.982069
+            ],
+            "ppv": 0.670588,
+            "npv": 0.877805,
+            "lr_plus": 10.817227,
+            "lr_minus": 0.739695
+          }
+        ]
+      },
+      "source_blob_sha": "288874580dee249e14513ff51ad1e6bcfcf90441"
+    }
+  ]
+}
