@@ -17,7 +17,7 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from penux_ap.datasets import load_dataset, detect_target_column
-from penux_ap.labels import binarize_target, describe_target
+from penux_ap.labels import normalize_sap_target, validate_source_positive_value, describe_target
 from penux_ap.preprocessing import (
     build_preprocessor, infer_feature_types, make_train_test_split, summarize_missingness
 )
@@ -34,6 +34,8 @@ def main():
     parser.add_argument("--data", required=True, help="Path to sanitized dataset.")
     parser.add_argument("--target-column", default=None, help="Target column name.")
     parser.add_argument("--outdir", default="outputs/demo", help="Output directory.")
+    parser.add_argument("--positive-value", type=int, choices=[0, 1], required=True,
+                        help="Documented raw value for SAP; both registered public datasets require 0.")
     args = parser.parse_args()
 
     outdir = ensure_dir(args.outdir)
@@ -42,7 +44,8 @@ def main():
     target_col = args.target_column or detect_target_column(df)
     log.info("Target column: '%s'", target_col)
 
-    y = binarize_target(df[target_col])
+    validate_source_positive_value(args.data, target_col, args.positive_value)
+    y = normalize_sap_target(df[target_col], args.positive_value)
     y = y.dropna().astype(int)
     df = df.loc[y.index]
     log.info("Target distribution: %s", describe_target(y))
@@ -74,6 +77,10 @@ def main():
             log.error("Failed to train %s: %s", name, e)
 
     save_json(all_metrics, outdir / "metrics.json")
+    save_json({"raw_positive_value": args.positive_value, "canonical_positive_value": 1,
+               "target_column": target_col, "status": "exploratory_internal_only",
+               "warning": "Model selection on this test split is exploratory, not independent validation."},
+              outdir / "label_provenance.json")
     log.info("Metrics saved to %s/metrics.json", outdir)
 
     if best_model is not None:
