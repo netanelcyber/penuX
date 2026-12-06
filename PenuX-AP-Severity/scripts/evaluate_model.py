@@ -12,7 +12,7 @@ import joblib
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from penux_ap.datasets import load_dataset, detect_target_column
-from penux_ap.labels import binarize_target
+from penux_ap.labels import normalize_sap_target, validate_source_positive_value
 from penux_ap.models import predict_proba_safe
 from penux_ap.evaluation import evaluate_binary_classifier, threshold_table, confusion_matrix_at_thresholds
 from penux_ap.utils import setup_logging, ensure_dir, save_json
@@ -26,6 +26,10 @@ def main():
     parser.add_argument("--data", required=True, help="Path to evaluation dataset.")
     parser.add_argument("--target-column", default=None, help="Target column name.")
     parser.add_argument("--outdir", default="outputs/eval", help="Output directory.")
+    parser.add_argument("--positive-value", type=int, choices=[0, 1], required=True,
+                        help="Documented raw value for SAP; both registered public datasets require 0.")
+    parser.add_argument("--model-sap-class", type=int, choices=[0, 1], required=True,
+                        help="Documented model probability class representing SAP; do not guess for legacy artifacts.")
     args = parser.parse_args()
 
     outdir = ensure_dir(args.outdir)
@@ -33,9 +37,12 @@ def main():
     df = load_dataset(args.data)
     target_col = args.target_column or detect_target_column(df)
 
-    y = binarize_target(df[target_col]).dropna().astype(int)
+    validate_source_positive_value(args.data, target_col, args.positive_value)
+    y = normalize_sap_target(df[target_col], args.positive_value).dropna().astype(int)
     X = df.drop(columns=[target_col]).loc[y.index]
 
+    if args.model_sap_class == 0:
+        raise ValueError("Legacy class-0 SAP models must be re-exported with verified canonical SAP=1 before evaluation")
     y_proba = predict_proba_safe(model, X)
     metrics = evaluate_binary_classifier(y.values, y_proba)
     save_json(metrics, outdir / "eval_metrics.json")
