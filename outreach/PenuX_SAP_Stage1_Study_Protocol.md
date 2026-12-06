@@ -1,11 +1,11 @@
 # PenuX-SAP Stage I Observational Cohort Study Protocol
 
-**Version 1.2 — Proposed research protocol, 6 December 2026**
+**Version 1.3 — Proposed research protocol, 6 December 2026 (objectives clarification)**
 **Project lead:** Netanel Stern, independent researcher and developer, PenuX
 **Contact:** nsh531@gmail.com
 **Status:** AI-assisted draft for clinical, statistical and institutional review. No confirmed clinical PI, ethics approval, registered study, participating sites or clinical validation. Not for clinical use.
 
-This consolidated proposal incorporates the 5 December 2026 baseline-risk amendment and expands the scientific rationale, hypothesis and objectives. Versions 1.0 and 1.1 are preserved in Git history; this proposal replaces conflicting earlier draft wording, not any approved protocol. No external adviser endorsement is implied.
+This consolidated proposal incorporates the 5 December 2026 baseline-risk amendment and the version 1.2 scientific correction. Version 1.3 narrows the primary research question, defines a proposed primary prediction landmark and clarifies the estimands in response to clinical feedback requesting clearer justification, hypothesis and aims. Earlier versions are preserved in Git history. This is a proposed refinement, not an approved amendment or external adviser endorsement.
 
 ## 1. Background and scientific rationale
 
@@ -13,15 +13,24 @@ Acute pancreatitis (AP) is a common cause of emergency hospital admission. Iannu
 
 Existing prognostic scores (BISAP, APACHE II, Ranson and Glasgow-Imrie) provide useful information at different times. A 2026 systematic review of 92 cohorts (65,942 participants) found no evidence that one of these four scores was superior overall. Performance varied with assessment timing and studies had risk-of-bias concerns. This motivates time-matched comparisons, not a claim of PenuX superiority.
 
-PenuX investigates whether routine early physiological and laboratory data provide reproducible prognostic information. The original exploratory public-data analysis of 722 records has a positive-class mapping issue requiring correction and verification. Overlapping public cohorts are not independent validation. Previous class-dependent metrics are not evidence of SAP-specific performance. No independent external or prospective validation or clinical benefit has been established. The key research gap is the need for representative baseline risks, likelihood ratios, calibration and uncertainty to quantify the implications of false negatives and false positives.
+PenuX investigates whether routine early physiological and laboratory data provide reproducible prognostic information. The original exploratory public-data analysis of 722 records has a positive-class mapping issue requiring correction and verification. Overlapping public cohorts are not independent validation. Previous class-dependent metrics are not evidence of SAP-specific performance. No independent external or prospective validation or clinical benefit has been established. The clinical problem is uncertainty during early assessment, when clinicians must identify patients who may need closer observation, escalation or transfer before the eventual duration of organ failure is known. The specific research gap is not a lack of machine-learning architectures: it is whether an independently evaluated, time-locked model can yield interpretable changes in risk at a prespecified operating point while making the missed-case burden and uncertainty explicit. The proposed contribution is the combination of a representative historical prior, external likelihood-ratio estimation and matched-time comparisons with existing scores; its added value is a question to be tested, not an assertion of novelty or superiority. The study will not test whether acting on a prediction improves outcomes.
 
-## 2. Research hypothesis and aims
+## 2. Research question, hypothesis and objectives
 
-**Primary hypothesis (proposed):** In an independent representative cohort of eligible adult AP admissions, a frozen model using only information available at a prespecified early prediction landmark provides prognostic information about persistent organ failure lasting more than 48 hours, compared with an uninformative classification (LR+ = LR− = 1). The directional expectation is LR+ > 1 and LR− < 1. Clinical usefulness is not established by this hypothesis; clinically acceptable miss rates, residual risk, operating thresholds, margins and formal testing rules require agreement and prespecification before independent evaluation.
+**Research question (PICO-style):** Among consecutive eligible adults admitted with AP, alive and under observation at six hours after index admission and without already established SAP, does a frozen model using routine physiological and laboratory information available by that landmark provide informative likelihood ratios for persistent organ failure lasting >48 hours during the index episode, when tested in a genuinely independent cohort? The six-hour landmark is a proposed design choice, subject to feasibility and clinical review, not an adviser-specified requirement. The comparator for the primary hypothesis is an uninformative classification; existing clinical scores are secondary head-to-head comparators.
 
-**Primary aim:** estimate LR+, LR−, post-test probabilities using representative historical local and pooled baseline risks, and absolute missed SAP cases, with 95% uncertainty intervals and 2×2 counts at frozen operating points in an independent cohort. Admission and 24-hour landmark analyses must use their respective at-risk populations; select the primary landmark before evaluation.
+**Primary hypothesis (proposed):** At one prespecified threshold, the model will yield LR+ > 1 and LR− < 1 in the independent six-hour landmark cohort. The corresponding null of no jointly informative result is LR+ ≤ 1 or LR− ≥ 1. Report both estimates with 95% uncertainty intervals; concordant intervals excluding 1 in the expected directions support the narrow information hypothesis, not clinical usefulness. Clinically meaningful LR margins, acceptable residual risk, maximum missed-case burden and the threshold-selection/testing rules must be agreed and locked in the development phase before independent evaluation.
 
-**Secondary aims:** assess calibration (intercept, slope, curves, Brier score), AUROC/AUPRC, sensitivity, specificity, PPV/NPV, coverage and decision-curve net benefit; compare conventional scores at matched information times on the same cohort; examine site/subgroup heterogeneity, data completeness and explanation stability. Sepsis prediction and interventional decisions are separate research questions.
+**Primary objective:** Estimate the paired positive and negative likelihood ratios (LR+, LR−) at one frozen operating threshold in the independent retrospective six-hour landmark cohort, using adjudicated SAP as the reference outcome. Report the corresponding 2×2 counts, sensitivity/specificity, absolute and proportional missed SAP cases, and post-test risks for positive and negative classifications under representative historical local and pooled baseline risks, with 95% uncertainty intervals. Explicitly quantify residual SAP risk after a negative classification; if the local/pooled prior or LR is not defensible, mark the derived risk unavailable. Report the eligible cohort, model coverage and unclassifiable patients separately. This is an estimation-focused external validation, not a clinical rule-out or triage trial.
+
+**Secondary objectives:**
+1. Estimate historical baseline SAP risk for the same eligible population, landmark and outcome horizon at each centre and across centres, and quantify how local versus pooled priors change derived post-test risks under explicit LR transportability assumptions.
+2. Evaluate calibration (intercept, slope, calibration curves and Brier score), discrimination (AUROC, AUPRC), PPV/NPV and decision-curve net benefit over clinically reviewed risk thresholds; decision curves are model-based estimates, not proof of improved care.
+3. Compare the frozen PenuX model with BISAP, APACHE II, Ranson and Glasgow-Imrie when data allow, using the same patients and information available at matched assessment times. Scores requiring later information are assessed only at their valid later landmarks; report paired differences and uncertainty without a cross-study superiority claim.
+4. Assess heterogeneity by centre, relevant aetiology/comorbidity and other prespecified subgroups, missingness, coverage, and explanation stability; report limitations where event counts are sparse.
+5. Evaluate separate admission-only (if operationally feasible) and 24-hour landmark analyses as secondary analyses, each with its own at-risk population, historical prior and model specification. Do not select the primary landmark or threshold based on independent outcomes.
+
+**Outside the primary scope:** predicting infected pancreatic necrosis or sepsis, and deciding when to start antibiotics, drain or debride as part of the step-up approach, require separately defined longitudinal endpoints, treatment timing, predictors (including procalcitonin if available), clinical governance and protocols. These are future research questions, not outcomes or clinical claims of this SAP validation.
 
 ## 3. Study design and sequence
 
@@ -36,7 +45,7 @@ Consecutive eligible adult (≥18 years) AP admissions meeting at least two Revi
 
 SAP is persistent organ failure >48 hours, modified Marshall score ≥2 in respiratory, renal or cardiovascular systems. Assess onset and duration longitudinally, including transfer follow-up when available. Distinguish established SAP, new-onset and persisting dysfunction. Early deaths and unascertainable outcomes are not automatically non-SAP; prespecify competing-event and missing-outcome analyses.
 
-Time zero is index admission; define the early prediction landmark and operational measurement window before analysis (candidate: first six hours, pending review). Separately assess a 24-hour landmark with its own at-risk population. Exclude already established SAP from the relevant prediction risk set and report its frequency. Only data available at the landmark may be used.
+Time zero is index admission. The proposed primary landmark is T0+6 hours: use only measurements and results actually available by that time (not retrospectively backdated results); the target is persistent organ failure >48 hours adjudicated during the index episode, including dysfunction already present but not yet known to be persistent at the landmark. Patients already known to meet SAP criteria at the landmark are outside that prediction risk set and reported separately. Report deaths, discharges, transfers or unavailable observation before the landmark as separate cohort-flow categories, not as non-SAP by default. Secondary admission-only and 24-hour analyses use their own eligible risk sets, predictors, frozen model specifications and matched historical priors. If the primary landmark is infeasible, any change requires a documented amendment before examining independent evaluation outcomes.
 
 ## 5. Historical baseline risk
 
@@ -54,11 +63,11 @@ Candidate routine clinical and lab predictors include demographics, vital signs,
 
 ## 7. Model freeze and silent-mode operation
 
-Record model/version hash, source data, positive class, features and units, fixed preprocessing, landmark, threshold and analysis plan before independent evaluation. Research output withheld from treating staff; outcome adjudication blinded to predictions where feasible. Use approved research environments and pseudonymisation, not public patient-facing tools. No real patient data may be entered into public demos.
+Record model/version hash, source data, positive class, features and units, fixed preprocessing, primary six-hour landmark (or a documented pre-evaluation amendment), one primary operating threshold and analysis plan before independent evaluation. Select the threshold using development data only under agreed miss-rate/residual-risk constraints, and document the criterion and uncertainty; no numeric threshold is asserted in this draft. Research output withheld from treating staff; outcome adjudication blinded to predictions where feasible. Use approved research environments and pseudonymisation, not public patient-facing tools. No real patient data may be entered into public demos.
 
 ## 8. Analysis and reporting
 
-Report 2×2 counts TP/FP/TN/FN and LR+ = sensitivity/(1−specificity), LR− = (1−sensitivity)/specificity. Post-test risk = p×LR/(1−p+p×LR), using representative historical priors and applicable LRs. Report 95% uncertainty intervals propagating prior and LR uncertainty; prespecify zero-cell treatment and non-estimable ratios. Report site-specific LRs, transportability assumptions, absolute missed SAP cases and residual negative-result risk. Do not multiply an already calibrated probability by an LR derived from the same evidence.
+For the primary six-hour landmark and single frozen threshold, report 2×2 counts TP/FP/TN/FN, the primary paired estimands LR+ = sensitivity/(1−specificity), LR− = (1−sensitivity)/specificity, and absolute FN and FN/(TP+FN). Report unclassifiable patients and all eligible SAP cases separately; no model classification is not a negative result. Post-test risk = p×LR/(1−p+p×LR), using representative historical priors and applicable LRs. Report 95% uncertainty intervals propagating prior and LR uncertainty; prespecify zero-cell treatment and non-estimable ratios. Report site-specific LRs, transportability assumptions, absolute missed SAP cases and residual negative-result risk. Do not multiply an already calibrated probability by an LR derived from the same evidence.
 
 Secondary measures are specified in Section 2. Compare scores at matched time points on the same patients where feasible; no cross-study superiority claim. Account for clustering/repeat admissions and missing predictors/outcomes; use suitable interval estimation or patient/site-aware bootstrap. No threshold tuning, recalibration or selection using primary independent test outcomes. Any adaptation requires a separate evaluation. Explanations do not establish causal effects.
 
@@ -84,6 +93,7 @@ Milestones are conditional: protocol review, audit and freeze, site approvals an
 - 1.0 — June 2026 original proposal (historical).
 - 1.1 — 5 December 2026 proposed baseline-risk and LR amendment.
 - 1.2 — 6 December 2026 consolidated draft, expanded rationale and explicit hypothesis/aims, reconciled methodology.
+- 1.3 — 6 December 2026 proposed clarification: focused primary question, proposed six-hour landmark, paired LR estimands at one frozen threshold, secondary objectives and explicit separation of future step-up research.
 
 Public summary: https://penux.uk/protocol-baseline-risk.html
 
