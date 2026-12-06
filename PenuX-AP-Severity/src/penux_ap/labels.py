@@ -71,6 +71,39 @@ def binarize_target(series: pd.Series) -> pd.Series:
     return result
 
 
+def normalize_sap_target(series: pd.Series, positive_value: int) -> pd.Series:
+    """Map a documented binary source label to canonical SAP=1, non-SAP=0.
+
+    The caller must supply the source's documented positive class; class
+    frequency is not evidence of clinical meaning. Unknown nonmissing labels
+    fail closed instead of being dropped silently. Missing outcomes stay NA.
+    """
+    if positive_value not in (0, 1):
+        raise ValueError("Documented positive_value must be 0 or 1")
+    raw = binarize_target(series)
+    bad = series.notna() & (raw.isna() | ~raw.isin([0, 1]))
+    if bad.any():
+        raise ValueError("Unexpected nonbinary outcome labels; audit source first")
+    raw = raw.astype("Int64")
+    return raw if positive_value == 1 else 1 - raw
+
+
+def validate_source_positive_value(data_path, target_column: str, positive_value: int) -> None:
+    """Reject an incorrect mapping for the two registered public source files."""
+    from pathlib import Path
+
+    known = {
+        "ap_lnn_sanitized.csv": "严重程度",
+        "ap_multiml_sanitized.csv": "Diagnostic Result",
+    }
+    filename = Path(data_path).name
+    if filename in known and (target_column != known[filename] or positive_value != 0):
+        raise ValueError(
+            f"{filename} requires target {known[filename]!r} and --positive-value 0; "
+            "see data/public_sanitized/SOURCES.md and source publications."
+        )
+
+
 def describe_target(series: pd.Series) -> dict:
     """Return a summary of the target distribution."""
     counts = series.value_counts(dropna=False).to_dict()
