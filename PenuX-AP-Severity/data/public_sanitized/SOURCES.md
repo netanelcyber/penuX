@@ -22,20 +22,14 @@ used under their original open-source licenses.
 | Sanitized by | penux_ap.datasets.sanitize_identifiers |
 
 > ⚠️ The raw column's `1` value is the *majority* (non-SAP) group, not SAP.
-> `scripts/run_baseline.py` and `penux_ap.labels.binarize_target` do **not**
-> flip this automatically — they pass the raw 0/1 values through as-is. Any
-> script computing threshold-based metrics (F1, sensitivity, specificity,
-> PPV, NPV) must invert the label first (`y = 1 - y`) or those metrics will
-> silently reflect prediction of the non-SAP majority class instead of SAP.
-> AUROC is unaffected by the flip (it is invariant to jointly flipping label
-> and score), but every other metric is not.
-> `scripts/benchmark_model_zoo.py` exposes `--positive-value 0` for this.
+> The general-purpose binarizer does not determine disease semantics. The updated baseline, benchmark and evaluation entry points require an explicit `--positive-value 0` for these registered public files and map the target to canonical SAP=1. Older standalone training/export scripts and artifacts are not validated SAP-positive results; do not use them for clinical decisions or overwrite published results without a separate audit. Joint reversal of labels and scores preserves AUROC for the same predictions, not all other metrics.
 
 ### Usage
 ```bash
 python scripts/run_baseline.py \
   --data data/public_sanitized/ap_multiml_sanitized.csv \
   --target-column "Diagnostic Result" \
+  --positive-value 0 \
   --outdir outputs/multiml
 ```
 
@@ -63,10 +57,18 @@ python scripts/run_baseline.py \
 python scripts/run_baseline.py \
   --data data/public_sanitized/ap_lnn_sanitized.csv \
   --target-column "严重程度" \
+  --positive-value 0 \
   --outdir outputs/lnn
 ```
 
 ---
+
+## Source-label audit — 6 December 2026
+
+- The 2025 source paper explicitly defines raw 0 as severe and raw 1 as mild (https://doi.org/10.1038/s41598-025-01218-5). Its reported class counts are 137 and 585 (sum 722), despite a separate textual total of 732. The repository CSV contains 722 records.
+- The 2026 source paper reports 204 SAP and 1,085 MAP in its 1,289-record cohort (https://doi.org/10.3389/fcimb.2026.1760036), consistent with the CSV raw counts and existing provenance mapping.
+- The cohorts share a hospital and overlapping periods; they must not be treated as independent external validation. Exact duplicate records were found (2 and 1 respectively). Patient-level identity and predictor measurement times cannot be independently verified from the sanitized CSV files.
+- The fixed eight-variable reanalysis is separately recorded in `outputs/reports/sap_v12_exploratory_reanalysis.json` and reproducible using `node scripts/reanalysis_sap_v12.mjs`. No clinical model artifact was deployed.
 
 ## Compliance Notes
 
