@@ -24,7 +24,7 @@ from sklearn.model_selection import StratifiedKFold
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from penux_ap.datasets import load_dataset, detect_target_column
-from penux_ap.labels import binarize_target, describe_target
+from penux_ap.labels import normalize_sap_target, validate_source_positive_value, describe_target
 from penux_ap.preprocessing import build_preprocessor, infer_feature_types
 from penux_ap.evaluation import evaluate_binary_classifier
 from penux_ap.models import predict_proba_safe
@@ -50,7 +50,7 @@ def main():
     parser.add_argument("--outdir", default="outputs/demo", help="Output directory.")
     parser.add_argument("--cv-folds", type=int, default=5, help="Stratified CV folds for out-of-fold predictions.")
     parser.add_argument(
-        "--positive-value", type=int, default=1, choices=[0, 1],
+        "--positive-value", type=int, required=True, choices=[0, 1],
         help="Which raw binarized value denotes the positive (SAP) class. "
              "Both registered public datasets store SAP as raw value 0 "
              "(see docs/dataset_sources.md caveat on reversed raw label direction) "
@@ -64,10 +64,8 @@ def main():
     target_col = args.target_column or detect_target_column(df)
     log.info("Target column: '%s'", target_col)
 
-    y = binarize_target(df[target_col])
-    y = y.dropna().astype(int)
-    if args.positive_value == 0:
-        y = 1 - y
+    validate_source_positive_value(args.data, target_col, args.positive_value)
+    y = normalize_sap_target(df[target_col], args.positive_value).dropna().astype(int)
     df = df.loc[y.index]
     log.info("Target distribution (1=SAP): %s", describe_target(y))
 
