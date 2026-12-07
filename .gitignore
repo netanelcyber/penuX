@@ -6,3 +6,6 @@ vendor/
 app/src/main/assets/ggml-base-q5_1.bin
 app/src/main/assets/whisper-LICENSE
 *.jks
+
+app/src/main/assets/private-provision.key
+app/src/main/assets/private-provision.pnxmap

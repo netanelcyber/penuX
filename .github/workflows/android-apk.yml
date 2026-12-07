@@ -41,6 +41,10 @@ jobs:
           mkdir -p /tmp/penux-tests
           javac -encoding UTF-8 -d /tmp/penux-tests app/src/main/java/org/penux/callnotes/ProjectRules.java app/src/main/java/org/penux/callnotes/MapPackage.java tests/UnitChecks.java
           java -cp /tmp/penux-tests org.penux.callnotes.UnitChecks
+      - name: Check no private assets in public CI
+        run: |
+          test ! -e app/src/main/assets/private-provision.key
+          test ! -e app/src/main/assets/private-provision.pnxmap
       - name: Build
         run: gradle --no-daemon :app:assembleDebug
       - name: Verify debug APK
@@ -48,14 +52,28 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/PenuX-CallNotes-0.2.1-arm64.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/PenuX-CallNotes-0.2.1-arm64.apk
-          unzip -l dist/PenuX-CallNotes-0.2.1-arm64.apk | grep 'lib/arm64-v8a/libpenux_whisper.so'
+          cp app/build/outputs/apk/debug/app-debug.apk dist/PenuX-CallNotes-0.2.2-arm64.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/PenuX-CallNotes-0.2.2-arm64.apk
+          unzip -l dist/PenuX-CallNotes-0.2.2-arm64.apk | grep 'lib/arm64-v8a/libpenux_whisper.so'
           cd dist
           sha256sum *.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: PenuX-CallNotes-APK
           path: dist/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Package signing tools for local personal APK assembly
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p signing-tools
+          cp "$ANDROID_HOME/build-tools/35.0.0/lib/apksigner.jar" signing-tools/
+          cp "$ANDROID_HOME/build-tools/35.0.0/zipalign" signing-tools/
+          if [ -f "$ANDROID_HOME/build-tools/35.0.0/lib64/libc++.so" ]; then cp "$ANDROID_HOME/build-tools/35.0.0/lib64/libc++.so" signing-tools/; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PenuX-Local-Signing-Tools
+          path: signing-tools/
           if-no-files-found: error
           retention-days: 14

@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
   try{numbers=EncryptedNumbers.load(this);}catch(Exception e){mapLoadFailed=true;numbers=new TreeMap<>();Toast.makeText(this,"לא ניתן לפתוח את המיפוי המוצפן",Toast.LENGTH_LONG).show();}
   ScrollView scroll=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(1);
   int p=(int)(16*getResources().getDisplayMetrics().density);l.setPadding(p,p*3,p,p*2);scroll.addView(l);setContentView(scroll);
-  TextView title=label(l,"PenuX Call Notes 0.2.1");title.setTextSize(25);
+  TextView title=label(l,"PenuX Call Notes 0.2.2");title.setTextSize(25);
   label(l,"99 — אבא (חיוג בלבד). 100–110 — יעדי מחקר בישראל. 111–199 — יעדי מחקר נוספים. המיפוי נשמר מוצפן במכשיר בלבד.");
   mapStatus=label(l,"");
   config=button(l,"ניהול מיפוי מוצפן",this::configure);
@@ -73,6 +73,7 @@ public class MainActivity extends Activity {
   label(l,"אין עותק שמע קבוע בתוך האפליקציה. הגישה לקובץ המקור פגה לאחר 30 דקות או ניקוי. לאחר ייצוא ניתן לאשר מחיקת המקור אם ספק הקבצים מאפשר זאת. ההקלטה בחייגן עצמו אינה נמחקת אוטומטית.");
   receive(getIntent());refresh();
   if(state==null && numbers.isEmpty() && !mapLoadFailed && !Intent.ACTION_SEND.equals(getIntent().getAction())) {
+   if(importBundledMap())return;
    new AlertDialog.Builder(this).setTitle("הגדרה ראשונית").setMessage("טען קובץ מיפוי מוצפן פעם אחת. לאחר הפענוח המיפוי נשמר ב-Keystore ונטען אוטומטית בכל פתיחה.").setPositiveButton("בחר קובץ",(d,w)->chooseMap()).setNegativeButton("אחר כך",null).show();
   }
  }
@@ -92,6 +93,31 @@ public class MainActivity extends Activity {
   export.setEnabled(idle&&result&&!hebrew.getText().toString().trim().isEmpty());reset.setEnabled(idle);
   original.setEnabled(idle);hebrew.setEnabled(idle);summary.setEnabled(idle);
  }
+ private byte[] readPackage(InputStream stream)throws IOException{
+  if(stream==null)throw new IOException("Missing file");
+  try(InputStream in=stream;ByteArrayOutputStream out=new ByteArrayOutputStream()){
+   byte[] buf=new byte[4096];int n;
+   while((n=in.read(buf))!=-1){if(out.size()+n>MapPackage.MAX_BYTES)throw new IOException("File too large");out.write(buf,0,n);}
+   return out.toByteArray();
+  }
+ }
+ private String embeddedKey(){
+  try(InputStream in=getAssets().open("private-provision.key")){
+   byte[] buf=new byte[128];int n=in.read(buf);if(n<=0||n>=128||in.read()!=-1)return null;
+   String k=new String(buf,0,n,StandardCharsets.US_ASCII).trim();Arrays.fill(buf,(byte)0);
+   return k.matches("[A-Za-z0-9_-]{43}")?k:null;
+  }catch(IOException e){return null;}
+ }
+ private void applyMap(byte[] data,String key)throws Exception{
+  Map<String,String> m=MapPackage.decrypt(data,key);
+  EncryptedNumbers.save(this,m);numbers=m;mapLoadFailed=false;clear();
+  status.setText("נטענו "+m.size()+" שלוחות. המיפוי נשמר במפתח המכשיר.");
+ }
+ private boolean importBundledMap(){
+  String key=embeddedKey();if(key==null)return false;
+  try{applyMap(readPackage(getAssets().open("private-provision.pnxmap")),key);return true;}
+  catch(Exception e){status.setText("לא נטען מיפוי אישי מצורף; ניתן לבחור קובץ ידנית");return false;}
+ }
  private void chooseMap(){
   if(busy||exporting)return;
   Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -99,6 +125,10 @@ public class MainActivity extends Activity {
  }
  private void promptMapKey(Uri uri){
   if(busy||exporting||!"content".equals(uri.getScheme()))return;
+  String embedded=embeddedKey();
+  if(embedded!=null){
+   new AlertDialog.Builder(this).setTitle("טעינת מיפוי אישי").setMessage("הקובץ יפוענח באמצעות המפתח האישי המוטמע. טעינה מוצלחת תחליף את המיפוי הקיים.").setPositiveButton("טען",(d,w)->{try{applyMap(readPackage(getContentResolver().openInputStream(uri)),embedded);}catch(Exception e){status.setText("טעינת מיפוי נכשלה; המיפוי הקיים לא שונה");}}).setNegativeButton("ביטול",null).show();return;
+  }
   EditText k=new EditText(this);k.setSingleLine(true);k.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);k.setSaveEnabled(false);
   AlertDialog d=new AlertDialog.Builder(this).setTitle("פתיחת מיפוי מוצפן").setMessage("הדבק את מפתח הפענוח הנפרד. טעינה מוצלחת תחליף את כל המיפוי הקיים ותשמור אותו מחדש במפתח המכשיר.").setView(k).setNegativeButton("ביטול",null).setPositiveButton("פענח ושמור",null).create();
   d.setOnShowListener(a->d.getButton(-1).setOnClickListener(v->{
