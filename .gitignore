@@ -1,26 +1,8 @@
-# Bytecode
-__pycache__/
-*.pyc
-/workspaces/penuX/physionet.org/*
-# Python env
-.env/
-.venv/
-.venv_sweep/
-
-# Data outputs
-docs/images/
-docs/examples/
-
-# Editor
-.vscode/
-.idea/
-.claude/
-.claude/
-*.aux
-*.log
-*.out
-*.toc
-*.bbl
-*.blg
-*.synctex.gz
-catboost_info/
+.gradle/
+**/build/
+**/.cxx/
+local.properties
+vendor/
+app/src/main/assets/ggml-base-q5_1.bin
+app/src/main/assets/whisper-LICENSE
+*.jks
