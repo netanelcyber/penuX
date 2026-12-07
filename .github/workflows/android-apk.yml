@@ -39,7 +39,7 @@ jobs:
       - name: Test project number rules
         run: |
           mkdir -p /tmp/penux-tests
-          javac -encoding UTF-8 -d /tmp/penux-tests app/src/main/java/org/penux/callnotes/ProjectRules.java tests/UnitChecks.java
+          javac -encoding UTF-8 -d /tmp/penux-tests app/src/main/java/org/penux/callnotes/ProjectRules.java app/src/main/java/org/penux/callnotes/MapPackage.java tests/UnitChecks.java
           java -cp /tmp/penux-tests org.penux.callnotes.UnitChecks
       - name: Build
         run: gradle --no-daemon :app:assembleDebug
@@ -48,9 +48,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/PenuX-CallNotes-0.2.0-arm64.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/PenuX-CallNotes-0.2.0-arm64.apk
-          unzip -l dist/PenuX-CallNotes-0.2.0-arm64.apk | grep 'lib/arm64-v8a/libpenux_whisper.so'
+          cp app/build/outputs/apk/debug/app-debug.apk dist/PenuX-CallNotes-0.2.1-arm64.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose dist/PenuX-CallNotes-0.2.1-arm64.apk
+          unzip -l dist/PenuX-CallNotes-0.2.1-arm64.apk | grep 'lib/arm64-v8a/libpenux_whisper.so'
           cd dist
           sha256sum *.apk > SHA256SUMS.txt
       - uses: actions/upload-artifact@v4

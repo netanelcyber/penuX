@@ -19,19 +19,19 @@ import java.util.concurrent.*;
 public class MainActivity extends Activity {
  static {System.loadLibrary("penux_whisper");}
  private static native byte[] transcribeNative(String model,float[] pcm,String language,int threads);
- private static final int PICK=11,SAVE=12;
+ private static final int PICK=11,SAVE=12,IMPORT_MAP=13;
  private static final long TTL=30L*60*1000;
  private static final String MODEL="ggml-base-q5_1.bin";
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private final Handler timer=new Handler(Looper.getMainLooper());
  private Map<String,String> numbers=new TreeMap<>();
  private EditText ext,original,hebrew,summary;
- private TextView status,source;
+ private TextView status,source,mapStatus;
  private CheckBox consent;
  private Spinner language;
- private Button config,dial,pick,run,translate,export,reset;
+ private Button config,importMap,dial,pick,run,translate,export,reset;
  private Uri selected;
- private boolean fromPicker,busy,exporting;
+ private boolean fromPicker,busy,exporting,mapLoadFailed;
  private long deadline;
  private String selectedExt="",resultExt="",sourceName="",exportText="",resultLanguage="";
  private final Runnable expire=()->{
@@ -42,12 +42,14 @@ public class MainActivity extends Activity {
  };
  @Override public void onCreate(Bundle state){
   super.onCreate(state);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-  try{numbers=EncryptedNumbers.load(this);}catch(Exception e){numbers=new TreeMap<>();Toast.makeText(this,"לא ניתן לפתוח את המיפוי המוצפן",Toast.LENGTH_LONG).show();}
+  try{numbers=EncryptedNumbers.load(this);}catch(Exception e){mapLoadFailed=true;numbers=new TreeMap<>();Toast.makeText(this,"לא ניתן לפתוח את המיפוי המוצפן",Toast.LENGTH_LONG).show();}
   ScrollView scroll=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(1);
   int p=(int)(16*getResources().getDisplayMetrics().density);l.setPadding(p,p*3,p,p*2);scroll.addView(l);setContentView(scroll);
-  TextView title=label(l,"PenuX Call Notes 0.2");title.setTextSize(25);
+  TextView title=label(l,"PenuX Call Notes 0.2.1");title.setTextSize(25);
   label(l,"99 — אבא (חיוג בלבד). 100–110 — יעדי מחקר בישראל. 111–199 — יעדי מחקר נוספים. המיפוי נשמר מוצפן במכשיר בלבד.");
+  mapStatus=label(l,"");
   config=button(l,"ניהול מיפוי מוצפן",this::configure);
+  importMap=button(l,"טען קובץ מיפוי מוצפן (.pnxmap)",this::chooseMap);
   ext=new EditText(this);ext.setHint("שלוחה");ext.setSingleLine();ext.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);ext.setFilters(new InputFilter[]{new InputFilter.LengthFilter(3)});l.addView(ext);
   ext.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int st,int c,int a){}public void onTextChanged(CharSequence s,int st,int b,int c){if(consent!=null)consent.setChecked(false);refresh();}public void afterTextChanged(Editable e){}});
   dial=button(l,"חיוג לשלוחה דרך מערכת Android",()->{
@@ -70,6 +72,9 @@ public class MainActivity extends Activity {
   reset=button(l,"נקה שיחה ונתונים זמניים",this::clear);
   label(l,"אין עותק שמע קבוע בתוך האפליקציה. הגישה לקובץ המקור פגה לאחר 30 דקות או ניקוי. לאחר ייצוא ניתן לאשר מחיקת המקור אם ספק הקבצים מאפשר זאת. ההקלטה בחייגן עצמו אינה נמחקת אוטומטית.");
   receive(getIntent());refresh();
+  if(state==null && numbers.isEmpty() && !mapLoadFailed && !Intent.ACTION_SEND.equals(getIntent().getAction())) {
+   new AlertDialog.Builder(this).setTitle("הגדרה ראשונית").setMessage("טען קובץ מיפוי מוצפן פעם אחת. לאחר הפענוח המיפוי נשמר ב-Keystore ונטען אוטומטית בכל פתיחה.").setPositiveButton("בחר קובץ",(d,w)->chooseMap()).setNegativeButton("אחר כך",null).show();
+  }
  }
  private TextView label(LinearLayout l,String s){TextView v=new TextView(this);v.setText(s);v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);l.addView(v);return v;}
  private EditText editor(LinearLayout l,String s){EditText v=new EditText(this);v.setHint(s);v.setMinLines(5);v.setGravity(Gravity.TOP|Gravity.START);v.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);v.setSaveEnabled(false);l.addView(v);return v;}
@@ -80,18 +85,42 @@ public class MainActivity extends Activity {
  private void refresh(){
   if(reset==null)return;
   boolean idle=!busy&&!exporting, project=research(), result=project&&resultExt.equals(extension())&&!original.getText().toString().trim().isEmpty();
-  config.setEnabled(idle);ext.setEnabled(idle);dial.setEnabled(idle&&numbers.containsKey(extension()));pick.setEnabled(idle&&project);consent.setEnabled(idle&&project&&sourceValid());language.setEnabled(idle);
+  mapStatus.setText("שלוחות שמורות: "+numbers.size()+(mapLoadFailed?" — שגיאת טעינה":" — טעינה אוטומטית"));
+  config.setEnabled(idle);importMap.setEnabled(idle);ext.setEnabled(idle);dial.setEnabled(idle&&numbers.containsKey(extension()));pick.setEnabled(idle&&project);consent.setEnabled(idle&&project&&sourceValid());language.setEnabled(idle);
   run.setEnabled(idle&&project&&sourceValid()&&consent.isChecked());
   translate.setEnabled(idle&&result&&"en".equals(resultLanguage));
   export.setEnabled(idle&&result&&!hebrew.getText().toString().trim().isEmpty());reset.setEnabled(idle);
   original.setEnabled(idle);hebrew.setEnabled(idle);summary.setEnabled(idle);
+ }
+ private void chooseMap(){
+  if(busy||exporting)return;
+  Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);
+  try{startActivityForResult(i,IMPORT_MAP);}catch(Exception e){status.setText("לא ניתן לפתוח בורר קבצים");}
+ }
+ private void promptMapKey(Uri uri){
+  if(busy||exporting||!"content".equals(uri.getScheme()))return;
+  EditText k=new EditText(this);k.setSingleLine(true);k.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);k.setSaveEnabled(false);
+  AlertDialog d=new AlertDialog.Builder(this).setTitle("פתיחת מיפוי מוצפן").setMessage("הדבק את מפתח הפענוח הנפרד. טעינה מוצלחת תחליף את כל המיפוי הקיים ותשמור אותו מחדש במפתח המכשיר.").setView(k).setNegativeButton("ביטול",null).setPositiveButton("פענח ושמור",null).create();
+  d.setOnShowListener(a->d.getButton(-1).setOnClickListener(v->{
+   try{
+    byte[] blob;
+    try(InputStream in=getContentResolver().openInputStream(uri);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+     if(in==null)throw new IOException("Missing file");byte[] buf=new byte[4096];int n;
+     while((n=in.read(buf))!=-1){if(out.size()+n>MapPackage.MAX_BYTES)throw new IOException("File too large");out.write(buf,0,n);}
+     blob=out.toByteArray();
+    }
+    Map<String,String> m=MapPackage.decrypt(blob,k.getText().toString());
+    EncryptedNumbers.save(this,m);numbers=m;mapLoadFailed=false;k.setText("");clear();status.setText("נטענו "+m.size()+" שלוחות. המיפוי ייטען אוטומטית בפתיחה הבאה.");d.dismiss();
+   }catch(Exception e){k.setError("הקובץ או המפתח אינם תקינים; המיפוי לא שונה");}
+  }));
+  d.show();
  }
  private void configure(){
   EditText input=new EditText(this);input.setText(ProjectRules.format(numbers));input.setHint("99=+972...\n100=+972...\n110=+972...");
   input.setMinLines(5);input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);input.setSaveEnabled(false);
   AlertDialog d=new AlertDialog.Builder(this).setTitle("מיפוי מקומי מוצפן").setMessage("שורה לכל שלוחה, מספר בינלאומי. 100–110 דורשות +972. אין להוסיף את אבא לרשימת ההקלטה בחייגן.").setView(input).setNegativeButton("ביטול",null).setPositiveButton("הצפן ושמור",null).create();
   d.setOnShowListener(a->d.getButton(-1).setOnClickListener(v->{
-   try{Map<String,String> m=ProjectRules.parse(input.getText().toString());EncryptedNumbers.save(this,m);numbers=m;clear();d.dismiss();}
+   try{Map<String,String> m=ProjectRules.parse(input.getText().toString());EncryptedNumbers.save(this,m);numbers=m;mapLoadFailed=false;clear();d.dismiss();}
    catch(IllegalArgumentException e){input.setError(e.getMessage());}
    catch(Exception e){input.setError("שמירת המיפוי המוצפן נכשלה");}
   }));d.show();
@@ -173,6 +202,7 @@ public class MainActivity extends Activity {
  }
  @Override protected void onActivityResult(int req,int res,Intent data){
   super.onActivityResult(req,res,data);
+  if(req==IMPORT_MAP){if(res==RESULT_OK&&data!=null&&data.getData()!=null)promptMapKey(data.getData());return;}
   if(req==PICK){if(res==RESULT_OK&&data!=null&&data.getData()!=null)select(data.getData(),true);return;}
   if(req!=SAVE)return;exporting=false;refresh();
   if(res!=RESULT_OK||data==null||data.getData()==null){exportText="";return;}
