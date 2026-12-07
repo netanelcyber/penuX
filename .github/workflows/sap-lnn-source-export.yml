@@ -1,0 +1,36 @@
+name: Export existing public LNN cohort for local harmonization
+on:
+  push:
+    branches:
+      - sap-cohort-merge-20261207
+    paths:
+      - .github/workflows/sap-lnn-source-export.yml
+permissions:
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a9e30bdfd0d625bf988e42136e919a23f37db8fe
+          persist-credentials: false
+          sparse-checkout: PenuX-AP-Severity/data/public_sanitized
+          sparse-checkout-cone-mode: true
+      - name: Verify existing published source
+        shell: bash
+        run: |
+          set -euo pipefail
+          src=PenuX-AP-Severity/data/public_sanitized/ap_lnn_sanitized.csv
+          test "$(git hash-object "$src")" = c53dd2bb7cef386e76afb5c98afad8d05b0e947a
+          mkdir -p export
+          cp "$src" export/ap_lnn_sanitized.csv
+          cd export
+          sha256sum ap_lnn_sanitized.csv > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: existing-public-lnn-source
+          path: export/
+          retention-days: 1
+          if-no-files-found: error
