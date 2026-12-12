@@ -7,15 +7,18 @@ included in the predictor feature dictionary.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 RESEARCH_WARNING = (
     "This is a research prototype only. It is not validated for clinical use "
     "and must not be used for patient-care decisions."
 )
+
+SAP_LANDMARK_HOURS = 6
+SAP_TIMING_CONTRACT = "penux-sap-6h-v1"
 
 LEGACY_MODEL_FIELDS: tuple[str, ...] = (
     "age", "sex", "bmi", "heart_rate", "systolic_bp", "diastolic_bp",
@@ -53,7 +56,7 @@ LAB_GROUPS: tuple[str, ...] = (
 
 
 class AdmissionInput(BaseModel):
-    """Expanded first-24-hour AP predictor input.
+    """Legacy flat AP input; not sufficient for primary landmark inference.
 
     Values omitted from the request remain ``None``. Absence is never treated
     as zero or normal. SI aliases are converted to the legacy units used by
@@ -66,7 +69,7 @@ class AdmissionInput(BaseModel):
     patient_id: Optional[str] = Field(None, description="Pseudonymised patient identifier; never log a national ID")
     encounter_id: Optional[str] = Field(None, description="Pseudonymised hospital encounter identifier")
     admission_time: Optional[datetime] = Field(None, description="T0: first hospital arrival/admission timestamp")
-    measurement_window_hours: float = Field(24.0, ge=0, le=24)
+    measurement_window_hours: Optional[float] = Field(None, ge=0, le=SAP_LANDMARK_HOURS, description="Legacy optional window; use SixHourAdmissionInput for primary SAP inference")
     data_context: Literal["prediction", "model_development"] = "prediction"
     acute_pancreatitis_diagnosis: Optional[bool] = None
     abdominal_pain_compatible: Optional[bool] = None
@@ -92,7 +95,7 @@ class AdmissionInput(BaseModel):
     fio2: Optional[float] = Field(None, ge=0.21, le=1.0)
     gcs: Optional[int] = Field(None, ge=3, le=15)
     avpu: Optional[str] = Field(None, description="A/V/P/U or local equivalent")
-    urine_output_ml_24h: Optional[float] = Field(None, ge=0)
+    urine_output_ml_24h: Optional[float] = Field(None, ge=0, deprecated=True, description="Legacy 24-hour aggregate; prohibited for primary six-hour SAP inference")
     vasopressor_use: Optional[bool] = None
     invasive_ventilation: Optional[bool] = None
     noninvasive_ventilation: Optional[bool] = None
@@ -278,6 +281,90 @@ class AdmissionInput(BaseModel):
             "imaging_required": False,
             "rule_note": "Do not exclude solely because five optional variables are missing.",
         }
+
+
+class PredictorTiming(BaseModel):
+    """Source-system timestamps, not retrospective chart-entry substitutes."""
+
+    model_config = ConfigDict(extra="forbid")
+    observed_at: AwareDatetime
+    available_at: AwareDatetime
+
+
+class SixHourAdmissionInput(AdmissionInput):
+    """Fixed primary SAP landmark at index hospital admission + six hours.
+
+    Each supplied non-null predictor must have both observation and actual
+    result-availability timestamps. Historical baseline facts may be recorded
+    as verified at admission; do not backdate measurements or result release.
+    Outcome follow-up belongs only to model-development records.
+    """
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    admission_time: AwareDatetime = Field(description="T0: index admission with timezone offset")
+    measurement_window_hours: Literal[6] = Field(description="Fixed primary six-hour landmark; explicit declaration required")
+    alive_and_under_observation_at_landmark: bool = Field(strict=True)
+    sap_established_at_landmark: bool = Field(strict=True)
+    predictor_timing: dict[str, PredictorTiming] = Field(
+        description="One timing record for each supplied non-null predictor, using canonical schema field names"
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def enforce_landmark(cls, raw: Any) -> Any:
+        if not isinstance(raw, dict):
+            return raw
+        if raw.get("urine_output_ml_24h") is not None:
+            raise ValueError("24-hour urine output is not a six-hour predictor")
+        if raw.get("data_context", "prediction") == "prediction" and any(
+            raw.get(name) is not None
+            for name in ("outcome_followup_available", "persistent_organ_failure_gt_48h")
+        ):
+            raise ValueError("Outcome fields are forbidden in prediction requests")
+        if "admission_time" not in raw or "predictor_timing" not in raw:
+            raise ValueError("Admission time and per-predictor timing are required")
+        t0 = TypeAdapter(AwareDatetime).validate_python(raw["admission_time"])
+        cutoff = t0 + timedelta(hours=SAP_LANDMARK_HOURS)
+        timing = TypeAdapter(dict[str, PredictorTiming]).validate_python(raw["predictor_timing"])
+        metadata = {
+            "patient_id", "encounter_id", "admission_time",
+            "measurement_window_hours", "data_context", "predictor_timing",
+            "alive_and_under_observation_at_landmark", "sap_established_at_landmark",
+            "outcome_followup_available", "persistent_organ_failure_gt_48h",
+        }
+        supplied = {
+            name for name, value in raw.items()
+            if name not in metadata and value is not None
+        }
+        if supplied - timing.keys():
+            raise ValueError("Missing predictor timing: " + ", ".join(sorted(supplied - timing.keys())))
+        if timing.keys() - supplied:
+            raise ValueError("Timing supplied for absent predictor: " + ", ".join(sorted(timing.keys() - supplied)))
+        for name, stamp in timing.items():
+            if not t0 <= stamp.observed_at <= stamp.available_at <= cutoff:
+                raise ValueError(f"{name}: observation and result availability must be within T0 through T0+6h")
+        return raw
+
+    @property
+    def landmark_time(self) -> datetime:
+        return self.admission_time + timedelta(hours=SAP_LANDMARK_HOURS)
+
+    def risk_set_reasons(self) -> list[str]:
+        reasons = []
+        if not self.alive_and_under_observation_at_landmark:
+            reasons.append("not_alive_and_under_observation_at_landmark")
+        if self.sap_established_at_landmark:
+            reasons.append("sap_already_established_at_landmark")
+        return reasons
+
+    def research_eligibility_summary(self) -> dict[str, Any]:
+        summary = super().research_eligibility_summary()
+        reasons = self.risk_set_reasons()
+        summary["missing_essential"] += reasons
+        summary["eligible_for_primary_model_development"] = (
+            summary["eligible_for_primary_model_development"] and not reasons
+        )
+        return summary
 
 
 class PredictionOutput(BaseModel):
