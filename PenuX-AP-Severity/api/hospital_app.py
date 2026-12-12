@@ -24,7 +24,7 @@ from api.hospital_model import (
     RESEARCH_WARNING,
     prepare_hospital_frame,
 )
-from api.schemas import AdmissionInput
+from api.schemas import SixHourAdmissionInput, SAP_LANDMARK_HOURS, SAP_TIMING_CONTRACT
 
 log = logging.getLogger(__name__)
 
@@ -36,7 +36,7 @@ _DESCRIPTION = """
 This API implements the hospital data policy for acute-pancreatitis severity
 model development and research inference:
 
-- prediction window: first 24 hours from T0;
+- prediction window: fixed T0+6-hour landmark; observation and result availability timestamps required;
 - no imaging field is required;
 - missing values remain missing and are not converted to zero;
 - a case is not rejected merely because five optional variables are absent;
@@ -50,7 +50,7 @@ model development and research inference:
 app = FastAPI(
     title="PenuX-AP-Severity Hospital Research API",
     description=_DESCRIPTION,
-    version="1.1.0",
+    version="2.0.0",
     contact={"name": "PenuX Research", "url": "https://penux.uk", "email": "nsh531@gmail.com"},
     docs_url="/docs",
     redoc_url="/redoc",
@@ -60,6 +60,8 @@ _bundle: HospitalModelBundle | None = None
 
 
 class ValidationOutput(BaseModel):
+    measurement_window_hours: int = SAP_LANDMARK_HOURS
+    timing_contract: str = SAP_TIMING_CONTRACT
     eligible_for_primary_model_development: bool
     missing_essential: list[str]
     sufficient_predictor_coverage: bool
@@ -77,6 +79,8 @@ class ValidationOutput(BaseModel):
 
 
 class HospitalPredictionOutput(BaseModel):
+    measurement_window_hours: int = SAP_LANDMARK_HOURS
+    timing_contract: str = SAP_TIMING_CONTRACT
     prediction_available: bool
     severe_ap_probability: Optional[float] = None
     threshold_used: Optional[float] = None
@@ -106,13 +110,18 @@ def _load_bundle() -> HospitalModelBundle | None:
     loaded: Any = joblib.load(path)
     if not isinstance(loaded, HospitalModelBundle):
         raise RuntimeError("PENUX_AP_HOSPITAL_MODEL_PATH is not a HospitalModelBundle")
+    if (vars(loaded).get("timing_contract") != SAP_TIMING_CONTRACT
+            or vars(loaded).get("measurement_window_hours") != SAP_LANDMARK_HOURS
+            or any("24h" in name.lower() for name in loaded.feature_names)):
+        log.error("Model bundle does not establish the six-hour predictor contract")
+        return None
     _bundle = loaded
     return _bundle
 
 
-def _prediction_gate(data: AdmissionInput) -> tuple[bool, list[str], dict[str, Any]]:
+def _prediction_gate(data: SixHourAdmissionInput) -> tuple[bool, list[str], dict[str, Any]]:
     summary = data.core_data_summary()
-    reasons: list[str] = []
+    reasons: list[str] = data.risk_set_reasons()
     if data.age is None or data.age < 18:
         reasons.append("adult_age_required")
     if data.acute_pancreatitis_diagnosis is not True:
@@ -136,25 +145,29 @@ def health() -> dict[str, Any]:
     return {
         "status": "ok",
         "hospital_model_loaded": bundle is not None,
+        "measurement_window_hours": SAP_LANDMARK_HOURS,
+        "timing_contract": SAP_TIMING_CONTRACT,
         "model_version": bundle.model_version if bundle else None,
         "warning": RESEARCH_WARNING,
     }
 
 
 @app.post("/validate", response_model=ValidationOutput, tags=["data-quality"])
-def validate_research_case(data: AdmissionInput) -> ValidationOutput:
+def validate_research_case(data: SixHourAdmissionInput) -> ValidationOutput:
     """Validate a retrospective model-development case without scoring it."""
     return ValidationOutput(**data.research_eligibility_summary())
 
 
 @app.post("/predict", response_model=HospitalPredictionOutput, tags=["prediction"])
-def predict_hospital_case(data: AdmissionInput) -> HospitalPredictionOutput:
-    """Score a sufficiently complete first-24-hour AP record.
+def predict_hospital_case(data: SixHourAdmissionInput) -> HospitalPredictionOutput:
+    """Score a sufficiently complete first-six-hour AP record.
 
     This endpoint does not require outcome follow-up because the outcome is not
     known at prediction time. It does require the operational AP case
     definition used when no imaging data are available.
     """
+    if data.data_context != "prediction":
+        raise HTTPException(status_code=422, detail="Prediction context required")
     allowed, reasons, summary = _prediction_gate(data)
     if not allowed:
         return HospitalPredictionOutput(
@@ -171,7 +184,7 @@ def predict_hospital_case(data: AdmissionInput) -> HospitalPredictionOutput:
         raise HTTPException(
             status_code=503,
             detail=(
-                "No trained hospital model is configured. Train with "
+                "No compatible six-hour hospital model is configured. Train with "
                 "scripts/train_hospital_model.py and set "
                 "PENUX_AP_HOSPITAL_MODEL_PATH."
             ),
