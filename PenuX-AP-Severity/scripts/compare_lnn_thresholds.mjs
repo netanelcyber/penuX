@@ -1,0 +1,32 @@
+// Exploratory only. Reproduces fixed LNN logistic model and evaluates nested threshold policies.
+import {readFileSync,writeFileSync} from 'node:fs';
+const featureNames=["白细胞","肌酐","钙","葡萄糖","乳酸脱氢酶","白蛋白","C反应蛋白","红细胞压积"];
+function parse(csv,features){
+ const [header,...lines]=csv.trim().split(/\r?\n/),h=header.split(","),idx=features.map(f=>h.indexOf(f)),target=h.indexOf("严重程度");
+ if(idx.some(i=>i<0)||target<0)throw Error("schema");
+ const unique=[...new Set(lines)];
+ const rows=unique.map(l=>{const a=l.split(",");if(a.length!==h.length||!["0","1"].includes(a[target])||idx.some(i=>a[i].trim()===""||!Number.isFinite(Number(a[i]))))throw Error("invalid input");return {x:idx.map(i=>Number(a[i])),y:1-Number(a[target])}});
+ return {rows,raw:lines.length,duplicates:lines.length-unique.length};
+}
+function analyze(parsed){
+ const {rows}=parsed,y=rows.map(r=>r.y),n=y.length;
+ function random(seed){let s=seed>>>0;return ()=>{s=(s+0x6D2B79F5)>>>0;let z=Math.imul(s^(s>>>15),s|1);z^=z+Math.imul(z^(z>>>7),z|61);return ((z^(z>>>14))>>>0)/4294967296;};}
+ function shuffle(a,seed){const r=random(seed);for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
+ function split(rows,k,seed){const groups=new Map();rows.forEach((r,i)=>{const key=JSON.stringify(r.x);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(i);});const bins=[[],[],[]];for(const g of groups.values()){const n=g.reduce((s,i)=>s+rows[i].y,0);bins[n===0?0:n===g.length?1:2].push(g);}const folds=Array.from({length:k},()=>[]);let offset=0;bins.forEach((b,j)=>{shuffle(b,seed+j).forEach((g,i)=>folds[(offset+i)%k].push(...g));offset=(offset+b.length)%k;});return folds.map(test=>{const set=new Set(test),train=rows.map((_,i)=>i).filter(i=>!set.has(i));if(![train,test].every(ids=>new Set(ids.map(i=>rows[i].y)).size===2))throw Error("single-class fold");return {train,test};});}
+ function sigmoid(x){return 1/(1+Math.exp(-Math.max(-35,Math.min(35,x))));}
+ function fit(real){const d=real[0].x.length,stats=Array.from({length:d},(_,j)=>{const a=real.map(r=>r.x[j]),mean=a.reduce((s,v)=>s+v,0)/a.length,sd=Math.sqrt(a.reduce((s,v)=>s+(v-mean)**2,0)/(a.length-1));return {mean,sd};});const tr=r=>[1,...r.x.map((v,j)=>Math.max(-8,Math.min(8,(v-stats[j].mean)/(stats[j].sd||1)))),...r.x.map(v=>Number(v===0))];const x=real.map(tr),y=real.map(r=>r.y),D=x[0].length,w=new Float64Array(D),g=new Float64Array(D);const prev=y.reduce((a,b)=>a+b,0)/y.length;w[0]=Math.log(prev/(1-prev));for(let it=0;it<600;it++){g.fill(0);for(let i=0;i<x.length;i++){let s=0;for(let j=0;j<D;j++)s+=w[j]*x[i][j];const e=sigmoid(s)-y[i];for(let j=0;j<D;j++)g[j]+=e*x[i][j];}for(let j=0;j<D;j++)w[j]-=0.05*(g[j]/x.length+(j?0.01*w[j]:0));}return r=>sigmoid(tr(r).reduce((s,v,j)=>s+v*w[j],0));}
+ function counts(y,p,t){let tp=0,fp=0,tn=0,fn=0;for(let i=0;i<y.length;i++){const v=p[i]>=(Array.isArray(t)?t[i]:t);if(y[i])v?tp++:fn++;else v?fp++:tn++;}return {tp,fp,tn,fn,sensitivity:tp/(tp+fn),specificity:tn/(tn+fp)};}
+ function f(c,b){return (1+b*b)*c.tp/((1+b*b)*c.tp+b*b*c.fn+c.fp||1);}
+ const policies=["F1","F2","F2.5","F3","F4_legacy","youden","sens_90","sens_92.5","sens_95","sens_97.5","spec_89"];
+ function pick(y,p,policy){const grid=policy==="F4_legacy"?Array.from({length:99},(_,i)=>(i+1)/100):[...new Set([0,...p,1+Number.EPSILON])].sort((a,b)=>a-b);let best=null;for(const t of grid){const c=counts(y,p,t);let score;if(policy.startsWith("sens_")){if(c.sensitivity+1e-12<Number(policy.slice(5))/100)continue;score=c.specificity;}else if(policy==="spec_89"){if(c.specificity+1e-12<.89)continue;score=c.sensitivity;}else if(policy==="youden")score=c.sensitivity+c.specificity-1;else score=f(c,policy==="F4_legacy"?4:Number(policy.slice(1)));const tie=policy==="spec_89"?c.specificity:policy.startsWith("sens_")?c.sensitivity:t;if(!best||score>best.score||(score===best.score&&tie>=best.tie))best={t,score,tie,...c};}if(!best)throw Error("no candidate");return best;}
+ const p=Array(n).fill(NaN),thresholds=Object.fromEntries(policies.map(k=>[k,Array(n).fill(NaN)])),folds=[];
+ for(const [f,outer] of split(rows,5,42).entries()){const train=outer.train.map(i=>rows[i]),ty=train.map(r=>r.y),innerP=Array(train.length).fill(NaN);for(const inner of split(train,3,100+f*10)){const predict=fit(inner.train.map(i=>train[i]));for(const i of inner.test)innerP[i]=predict(train[i]);}const predict=fit(train);for(const i of outer.test)p[i]=predict(rows[i]);const fold={fold:f+1,n:outer.test.length,inner_joint_feasible:false,thresholds:{}};for(const k of policies){const c=pick(ty,innerP,k);if(k==="sens_95")fold.inner_joint_feasible=c.specificity>=.89;fold.thresholds[k]=c.t;for(const i of outer.test)thresholds[k][i]=c.t;}folds.push(fold);}
+ if(p.some(v=>!Number.isFinite(v)))throw Error("missing predictions");
+ const byPolicy=Object.fromEntries(policies.map(k=>{const c=counts(y,p,thresholds[k]);return [k,{...c,f1:f(c,1),f2:f(c,2),f4:f(c,4),ppv:c.tp+c.fp?c.tp/(c.tp+c.fp):null,npv:c.tn+c.fn?c.tn/(c.tn+c.fn):null,joint_target_met:c.sensitivity>=.95&&c.specificity>=.89}];}));
+ const pos=y.reduce((s,v)=>s+v,0),neg=n-pos,rank=p.map((v,i)=>[v,y[i]]).sort((a,b)=>b[0]-a[0]);let tp=0,fp=0,auc=0,ap=0;for(let i=0;i<rank.length;){let j=i,dp=0,dn=0;while(j<rank.length&&rank[j][0]===rank[i][0]){rank[j][1]?dp++:dn++;j++;}auc+=dn*(tp+dp/2);tp+=dp;fp+=dn;ap+=dp/pos*tp/(tp+fp);i=j;}
+ const decision_curve=Array.from({length:19},(_,i)=>(i+1)*.05).map(t=>{const c=counts(y,p,t),w=t/(1-t);return {threshold:t,model:(c.tp-c.fp*w)/n,all:(pos-neg*w)/n,none:0};});
+ return {status:"exploratory_static_internal_nested_cv_only",n,events:pos,raw_records:parsed.raw,duplicates_removed:parsed.duplicates,outer_folds:5,inner_folds:3,synthetic_test_records:0,model:"fixed original LNN logistic regression; thresholds chosen on inner OOF only",metrics:{auroc:auc/(pos*neg),auprc:ap,brier:p.reduce((s,v,i)=>s+(v-y[i])**2,0)/n},policies:byPolicy,folds,decision_curve,limitations:["No verified patient IDs, timing or external cohort; identical selected feature vectors grouped within folds.","Sensitivity targets were enforced on inner predictions only, not guaranteed on outer predictions.","Decision curves are descriptive, not a clinical utility claim."]};
+}
+const [input,output]=process.argv.slice(2);
+if(!input||!output)throw Error('Usage: node compare_lnn_thresholds.mjs input.csv report.json');
+writeFileSync(output,JSON.stringify(analyze(parse(readFileSync(input,'utf8'),featureNames)),null,2)+'\n');
