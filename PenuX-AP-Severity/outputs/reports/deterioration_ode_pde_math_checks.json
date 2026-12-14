@@ -1,0 +1,13 @@
+{
+  "checks": [
+    "exact constant-input memory solution",
+    "zero transition rates",
+    "analytical competing-risk incidence and conservation at every output",
+    "persistent first failure boundary survival",
+    "analytic PDE boundary flux and grid refinement"
+  ],
+  "passed": 5,
+  "clinical_records_used": 0,
+  "clinical_fit_performed": false,
+  "clinical_metrics_available": false
+}
