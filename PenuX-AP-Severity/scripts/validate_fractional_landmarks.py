@@ -33,35 +33,70 @@ def cv(y, seed):
         raise ValueError('Insufficient outcome classes for cross-validation')
     return StratifiedKFold(n_splits=n, shuffle=True, random_state=seed)
 
-def evaluate(x, y):
+def choose_threshold(y, p, min_specificity):
+    # An exploratory operating constraint, not a clinically approved target.
+    candidates = np.r_[np.arange(0, 101)/100, np.nextafter(1.0, np.inf)]
+    best = None
+    for threshold in candidates:
+        pred = p >= threshold
+        specificity = float((~pred[y == 0]).mean())
+        if specificity < min_specificity:
+            continue
+        candidate = (fbeta_score(y, pred, beta=4, zero_division=0),
+                     specificity, float(threshold))
+        if best is None or candidate > best:
+            best = candidate
+    if best is None:
+        raise ValueError('No threshold meets the exploratory specificity constraint')
+    return best[2]
+
+def metrics(y, p, threshold):
+    pred = p >= threshold
+    tn, fp, fn, tp = confusion_matrix(y, pred, labels=[0, 1]).ravel()
+    return dict(n=len(y), events=int(y.sum()), threshold=threshold,
+        tp=int(tp), fp=int(fp), tn=int(tn), fn=int(fn),
+        f4=fbeta_score(y,pred,beta=4,zero_division=0),
+        auroc=roc_auc_score(y,p), auprc=average_precision_score(y,p),
+        brier=brier_score_loss(y,p), log_loss=log_loss(y,p,labels=[0,1]),
+        sensitivity=float(tp/(tp+fn)), specificity=float(tn/(tn+fp)))
+
+def evaluate(x, y, min_specificity=0.5):
     results = []
     for train, test in cv(y, 42).split(x,y):
         yt = y[train]
         inner = list(cv(yt, 43).split(x[train], yt))
-        best = None
+        best, best_p = None, None
+        # Select alpha by proper probabilistic loss, not F4.
         for a in np.arange(75,601)/100:
             z = fractional(x[train], a)
             p = cross_val_predict(model(), z, yt, cv=inner,
                                   method='predict_proba')[:,1]
-            for threshold in np.arange(1,100)/100:
-                score = fbeta_score(yt,p>=threshold,beta=4,zero_division=0)
-                candidate = (score, -log_loss(yt,p,labels=[0,1]), -abs(a-1),
-                             float(a),float(threshold))
-                if best is None or candidate > best:
-                    best = candidate
-        _, _, _, a, threshold = best
+            candidate = (log_loss(yt,p,labels=[0,1]), abs(a-1), float(a))
+            if best is None or candidate < best:
+                best, best_p = candidate, p
+        loss, _, a = best
+        threshold = choose_threshold(yt, best_p, min_specificity)
         fitted = model().fit(fractional(x[train],a),yt)
         p = fitted.predict_proba(fractional(x[test],a))[:,1]
-        pred = p>=threshold
-        tn,fp,fn,tp = confusion_matrix(y[test],pred,labels=[0,1]).ravel()
-        results.append(dict(alpha=a, threshold=threshold, n=len(test),
-            events=int(y[test].sum()), f4=fbeta_score(y[test],pred,beta=4,zero_division=0),
-            auroc=roc_auc_score(y[test],p), auprc=average_precision_score(y[test],p),
-            brier=brier_score_loss(y[test],p), log_loss=log_loss(y[test],p,labels=[0,1]),
-            sensitivity=float(tp/(tp+fn)), specificity=float(tn/(tn+fp))))
+        # Same patient split and tuning protocol for the current-value baseline.
+        static_x = x[:, -1, :]
+        static_p = cross_val_predict(model(), static_x[train], yt,
+                                     cv=inner, method='predict_proba')[:,1]
+        static_threshold = choose_threshold(yt, static_p, min_specificity)
+        static_model = model().fit(static_x[train], yt)
+        static_test = static_model.predict_proba(static_x[test])[:,1]
+        baseline = metrics(y[test], static_test, static_threshold)
+        result = metrics(y[test], p, threshold)
+        result.update(alpha=a, inner_log_loss=float(loss),
+                      static_baseline=baseline,
+                      all_positive_f4=float(17*y[test].sum()/
+                          (17*y[test].sum() + (y[test]==0).sum())))
+        results.append(result)
     return results
 
-def run(df, features):
+def run(df, features, min_specificity=0.5):
+    if not 0 < min_specificity <= 1:
+        raise ValueError('min_specificity must be in (0, 1]')
     reserved = {'patient_id','minute','severe','onset_minute'}
     if not features or reserved.intersection(features) or len(set(features))!=len(features):
         raise ValueError('Explicit unique pre-outcome features required')
@@ -96,8 +131,11 @@ def run(df, features):
         if min(sum(ys),len(ys)-sum(ys))<5:
             row.update(status='insufficient_data')
         else:
-            folds=evaluate(np.asarray(xs),np.asarray(ys))
+            folds=evaluate(np.asarray(xs),np.asarray(ys),min_specificity)
             row.update(status='internal_validation_only',folds=folds,
+                alpha_values=[f['alpha'] for f in folds],
+                static_mean={k:float(np.mean([f['static_baseline'][k] for f in folds])) for k in
+                ['f4','auroc','auprc','brier','log_loss','sensitivity','specificity']},
                 mean={k:float(np.mean([f[k] for f in folds])) for k in
                 ['f4','auroc','auprc','brier','log_loss','sensitivity','specificity']})
         report.append(row)
@@ -108,7 +146,12 @@ if __name__=='__main__':
     p.add_argument('--data',required=True)
     p.add_argument('--features',nargs='+',required=True)
     p.add_argument('--output',required=True)
+    p.add_argument('--min-specificity',type=float,default=0.5,
+                   help='Exploratory inner-CV operating constraint; not clinically approved')
     a=p.parse_args()
-    report=run(pd.read_csv(a.data),a.features)
+    report=run(pd.read_csv(a.data),a.features,a.min_specificity)
     with open(a.output,'w') as f:
-        json.dump({'status':'research_only','landmarks':report},f,indent=2,allow_nan=False)
+        json.dump({'status':'research_only','alpha_selection':'inner_cv_log_loss',
+                   'threshold_selection':'inner_cv_f4_with_minimum_specificity',
+                   'min_specificity_exploratory':a.min_specificity,
+                   'landmarks':report},f,indent=2,allow_nan=False)
