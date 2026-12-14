@@ -1,0 +1,245 @@
+{
+  "status": "synthetic_static_demo_only_not_for_cv",
+  "source_path": "PenuX-AP-Severity/data/public_sanitized/ap_lnn_sanitized.csv",
+  "source_blob_sha": "c53dd2bb7cef386e76afb5c98afad8d05b0e947a",
+  "raw_records": 722,
+  "duplicates_removed": 2,
+  "unique_records": 720,
+  "seed": 42,
+  "n": 1500,
+  "notes": [
+    "Canonical severe=1 is source raw 0.",
+    "8 preselected static features; no verified timing.",
+    "Zeros retain raw source zero mass; clinical missingness semantics unknown.",
+    "Full-cohort demo must not be used in validation folds; generate again within each training fold.",
+    "Not differential privacy; no clinical validation."
+  ],
+  "exact_source_feature_vectors": 0,
+  "duplicate_synthetic_feature_vectors": 0,
+  "class_stats": [
+    {
+      "severe": 0,
+      "real_n": 583,
+      "synthetic_n": 1215,
+      "mean_absolute_spearman_difference": 0.02578167137297394,
+      "features": [
+        {
+          "feature": "白细胞",
+          "real": {
+            "mean": 10.876174957118348,
+            "sd": 5.602012673747607,
+            "zero_rate": 0.07032590051457976
+          },
+          "synthetic": {
+            "mean": 10.880380407176949,
+            "sd": 5.594188831607353,
+            "zero_rate": 0.06995884773662552
+          }
+        },
+        {
+          "feature": "肌酐",
+          "real": {
+            "mean": 67.34305317324186,
+            "sd": 63.18164221511565,
+            "zero_rate": 0.15608919382504288
+          },
+          "synthetic": {
+            "mean": 67.3159670781893,
+            "sd": 62.918401976533346,
+            "zero_rate": 0.15637860082304528
+          }
+        },
+        {
+          "feature": "钙",
+          "real": {
+            "mean": 2.0633104631217845,
+            "sd": 0.6066457703901508,
+            "zero_rate": 0.07375643224699828
+          },
+          "synthetic": {
+            "mean": 2.0626039506172837,
+            "sd": 0.6074410695419415,
+            "zero_rate": 0.07407407407407407
+          }
+        },
+        {
+          "feature": "葡萄糖",
+          "real": {
+            "mean": 5.650977701543741,
+            "sd": 5.659030483961216,
+            "zero_rate": 0.3704974271012007
+          },
+          "synthetic": {
+            "mean": 5.652049221366254,
+            "sd": 5.65499928340426,
+            "zero_rate": 0.37037037037037035
+          }
+        },
+        {
+          "feature": "乳酸脱氢酶",
+          "real": {
+            "mean": 218.65351629502572,
+            "sd": 157.51364971284812,
+            "zero_rate": 0.19382504288164665
+          },
+          "synthetic": {
+            "mean": 218.76255983878187,
+            "sd": 157.36679950313749,
+            "zero_rate": 0.1934156378600823
+          }
+        },
+        {
+          "feature": "白蛋白",
+          "real": {
+            "mean": 37.72212692967412,
+            "sd": 12.267621771232008,
+            "zero_rate": 0.08061749571183534
+          },
+          "synthetic": {
+            "mean": 37.720440996024706,
+            "sd": 12.263687748581587,
+            "zero_rate": 0.08065843621399177
+          }
+        },
+        {
+          "feature": "C反应蛋白",
+          "real": {
+            "mean": 40.233344768439146,
+            "sd": 61.17002564788069,
+            "zero_rate": 0.20240137221269297
+          },
+          "synthetic": {
+            "mean": 40.229819490625566,
+            "sd": 61.13153064615853,
+            "zero_rate": 0.20246913580246914
+          }
+        },
+        {
+          "feature": "红细胞压积",
+          "real": {
+            "mean": 37.642024013722114,
+            "sd": 11.70094133814605,
+            "zero_rate": 0.07032590051457976
+          },
+          "synthetic": {
+            "mean": 37.65691583814819,
+            "sd": 11.67348116105686,
+            "zero_rate": 0.06995884773662552
+          }
+        }
+      ]
+    },
+    {
+      "severe": 1,
+      "real_n": 137,
+      "synthetic_n": 285,
+      "mean_absolute_spearman_difference": 0.04117933573830843,
+      "features": [
+        {
+          "feature": "白细胞",
+          "real": {
+            "mean": 14.461313868613145,
+            "sd": 6.2782754302995745,
+            "zero_rate": 0.043795620437956206
+          },
+          "synthetic": {
+            "mean": 14.48690225554386,
+            "sd": 6.239501410270365,
+            "zero_rate": 0.042105263157894736
+          }
+        },
+        {
+          "feature": "肌酐",
+          "real": {
+            "mean": 117.07299270072993,
+            "sd": 158.98092907440267,
+            "zero_rate": 0.058394160583941604
+          },
+          "synthetic": {
+            "mean": 116.89420659859653,
+            "sd": 157.23192062790145,
+            "zero_rate": 0.05964912280701754
+          }
+        },
+        {
+          "feature": "钙",
+          "real": {
+            "mean": 1.8631386861313877,
+            "sd": 0.5325600654121471,
+            "zero_rate": 0.051094890510948905
+          },
+          "synthetic": {
+            "mean": 1.860120857964913,
+            "sd": 0.5361071223766246,
+            "zero_rate": 0.05263157894736842
+          }
+        },
+        {
+          "feature": "葡萄糖",
+          "real": {
+            "mean": 7.389270072992703,
+            "sd": 6.420393820960685,
+            "zero_rate": 0.32116788321167883
+          },
+          "synthetic": {
+            "mean": 7.371459867333335,
+            "sd": 6.407910173068871,
+            "zero_rate": 0.32280701754385965
+          }
+        },
+        {
+          "feature": "乳酸脱氢酶",
+          "real": {
+            "mean": 400.40875912408757,
+            "sd": 487.12204888605555,
+            "zero_rate": 0.18248175182481752
+          },
+          "synthetic": {
+            "mean": 400.3684511710176,
+            "sd": 481.0066119825842,
+            "zero_rate": 0.1824561403508772
+          }
+        },
+        {
+          "feature": "白蛋白",
+          "real": {
+            "mean": 35.66715328467153,
+            "sd": 8.975777120943924,
+            "zero_rate": 0.029197080291970802
+          },
+          "synthetic": {
+            "mean": 35.70862245880704,
+            "sd": 8.875143208506723,
+            "zero_rate": 0.028070175438596492
+          }
+        },
+        {
+          "feature": "C反应蛋白",
+          "real": {
+            "mean": 88.3058394160584,
+            "sd": 84.8442966872634,
+            "zero_rate": 0.1386861313868613
+          },
+          "synthetic": {
+            "mean": 88.13424718929829,
+            "sd": 84.64625215101479,
+            "zero_rate": 0.14035087719298245
+          }
+        },
+        {
+          "feature": "红细胞压积",
+          "real": {
+            "mean": 40.792700729927,
+            "sd": 11.894441577751502,
+            "zero_rate": 0.043795620437956206
+          },
+          "synthetic": {
+            "mean": 40.86474905221052,
+            "sd": 11.753516218599701,
+            "zero_rate": 0.042105263157894736
+          }
+        }
+      ]
+    }
+  ]
+}
