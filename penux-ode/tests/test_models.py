@@ -47,3 +47,22 @@ def test_pde_model_shapes_and_stability():
     u0 = jnp.ones((1, M.PDE_C * M.PDE_N))
     z = M.rk4_path(lambda z, a: M.pde_rhs(z.reshape(1, M.PDE_C, M.PDE_N), a).reshape(1, -1), u0, prm, n_steps=400, save_every=400)
     assert np.isfinite(np.asarray(z)).all() and float(jnp.abs(z).max()) < 10  # bounded coefficients keep RK4 stable
+
+
+def test_fractional_solvers_match_known_solutions():
+    import math
+    from penux_ode.fde import abm_linear
+    k, t = 0.5, np.arange(1, 7)
+    assert np.abs(abm_linear(1.0, k, [1, 0, 0]) - np.exp(-k * t)).max() < 0.01           # alpha = 1: exponential
+    assert np.abs(abm_linear(2.0, k, [1, 0, 0]) - np.cos(np.sqrt(k) * t)).max() < 0.01    # alpha = 2: cosine
+    ml = lambda z: sum(z ** n / math.gamma(0.5 * n + 1) for n in range(200))           # Mittag-Leffler E_0.5
+    assert max(abs(abm_linear(0.5, k, [1, 0, 0])[i] - ml(-k * t[i] ** 0.5)) for i in range(6)) < 0.01
+    z = M.frac_abm_path(lambda z, a: -k * z, jnp.ones((1, 1)), jnp.zeros((1, 1)), jnp.zeros((1, 1)), None, jnp.asarray(1.0))
+    assert np.abs(np.asarray(z)[0, :, 0] - np.exp(-k * t)).max() < 0.02                 # JAX solver, step 0.5 h
+
+
+def test_fractional_latent_models_run():
+    for kind in ("fnode", "fmech", "fpde"):
+        p = M.init_params(jax.random.PRNGKey(0), kind, 33)
+        fc, lg, aux = M.forward(p, kind, jnp.zeros((2, 24, 33)), jnp.zeros((2, M.NT)))
+        assert fc.shape == (2, M.HOR, M.NT) and 0.5 < float(aux["alpha"]) < 2.5

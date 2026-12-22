@@ -6,6 +6,7 @@ import jax, jax.numpy as jnp, optax
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import GroupKFold
 from . import models as M
+from . import fde as FDE
 from .data import VARS
 from .windows import make_windows, featurize, hypotension_labels, TIDX, TARGETS, MAP_I, HOR
 
@@ -100,8 +101,11 @@ def main():
     groups = meta.subject_id.values[rows[:, 0]]
     D = X.shape[2]
     kinds = a.models.split(",")
+    use_fde = "fde" in kinds; kinds = [k for k in kinds if k != "fde"]
     oof = {k: np.full((len(rows), HOR, len(TIDX)), np.nan, np.float32) for k in ["locf", "ou"] + kinds}
-    oofp = {k: np.full(len(rows), np.nan) for k in ["lr", "ou"] + kinds}
+    if use_fde:
+        oof["fde"] = np.full((len(rows), HOR, len(TIDX)), np.nan, np.float32)
+    oofp = {k: np.full(len(rows), np.nan) for k in ["lr", "ou"] + kinds + (["fde"] if use_fde else [])}
     log = {"n_windows": int(len(rows)), "n_eligible": int(elig.sum()), "pos_rate": float(y[elig].mean()), "folds": []}
     gkf = GroupKFold(n_splits=5)
     fold_std = []
@@ -129,6 +133,18 @@ def main():
         lr = LogisticRegression(max_iter=5000, C=1.0).fit(tab_features(trn, D)[e_tr], trn["y"][e_tr])
         oofp["lr"][tei] = lr.predict_proba(tab_features(te, D))[:, 1]
         finfo = {"fold": f, "ou_k": k.tolist(), "models": {}}
+        if use_fde:
+            prm, _ = FDE.fit(trn)
+            fc_f_tr, mu_f_tr = FDE.predict(trn, prm); fc_f_te, mu_f_te = FDE.predict(te, prm)
+            oof["fde"][tei] = un(fc_f_te)
+            lr_f = LogisticRegression(max_iter=2000).fit(F_ou(trn, fc_f_tr, mu_f_tr)[e_tr], trn["y"][e_tr])
+            oofp["fde"][tei] = lr_f.predict_proba(F_ou(te, fc_f_te, mu_f_te))[:, 1]
+            finfo["fde_params"] = [[float(al), float(kk)] for al, kk in prm]
+            # integer-order control: same model restricted to alpha in {1, 2}
+            prm_i, _ = FDE.fit(trn, alphas=np.array([1.0, 2.0]))
+            finfo["fde_integer_params"] = [[float(al), float(kk)] for al, kk in prm_i]
+            oof.setdefault("fdeint", np.full((len(rows), HOR, len(TIDX)), np.nan, np.float32))
+            oof["fdeint"][tei] = un(FDE.predict(te, prm_i)[0])
         trj = {kk: trn[kk] for kk in ["inp", "fut", "last", "y", "elig"]}; vaj = {kk: val[kk] for kk in ["inp", "fut", "last", "y", "elig"]}
         for kind in kinds:
             fcs, ps = [], []
@@ -136,6 +152,8 @@ def main():
                 p, hist = train_neural(kind, trj, vaj, d["inp"].shape[2], seed=100 * f + s, epochs=a.epochs)
                 fc, pr = predict_neural(p, kind, te); fcs.append(fc); ps.append(pr)
                 finfo["models"].setdefault(kind, []).append({"epochs": len(hist), "best_val": float(np.nanmin(hist))})
+                if kind.startswith("f"):
+                    finfo["models"][kind][-1]["alpha"] = float(0.5 + 2 / (1 + np.exp(-float(p["alpha_raw"]))))
                 if kind in ("mech", "hybrid") and s == 0:
                     th = np.asarray(M.forward(p, kind, jnp.asarray(te["inp"][:2048]), jnp.asarray(te["last"][:2048]))[2]["theta"])
                     np.save(os.path.join(a.out, f"theta_{kind}_fold{f}.npy"), th)

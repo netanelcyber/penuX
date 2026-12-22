@@ -5,12 +5,13 @@ import numpy as np, pandas as pd
 from sklearn.metrics import roc_auc_score, average_precision_score
 from .windows import TIDX, TARGETS, HOR
 
-FC_MODELS = ["locf", "ou", "gru", "node", "mech", "hybrid", "pde"]
-CLS_MODELS = ["lr", "ou", "gru", "node", "mech", "hybrid", "pde"]
+FC_MODELS = ["locf", "ou", "fde", "gru", "node", "fnode", "mech", "fmech", "hybrid", "pde", "fpde"]
+CLS_MODELS = ["lr", "ou", "fde", "gru", "node", "fnode", "mech", "fmech", "hybrid", "pde", "fpde"]
 NAMES = {"locf": "Last value carried forward", "lr": "Logistic regression (tabular)", "ou": "Linear mean-reversion ODE",
          "gru": "GRU (discrete time)", "node": "Latent neural ODE", "mech": "Mechanistic latent ODE",
          "hybrid": "Hybrid mechanistic + neural ODE",
-         "pde": "Latent advection-diffusion PDE"}
+         "pde": "Latent advection-diffusion PDE", "fde": "Fractional-order mean reversion",
+         "fnode": "Fractional latent neural ODE", "fmech": "Fractional mechanistic ODE", "fpde": "Time-fractional latent PDE"}
 
 
 def ece(y, p, bins=10):
@@ -59,6 +60,13 @@ def main():
         for v in ["MAP", "HR"]:
             j = TARGETS.index(v)
             r[v]["all_ci"] = boot(groups, lambda ii: np.nanmean(ae[m][ii, :, j])).tolist()
+            twin = {"fde": "ou", "fnode": "node", "fmech": "mech", "fpde": "pde"}.get(m)
+            if twin and f"fc_{twin}" in O:
+                r[v]["diff_vs_integer_twin"] = float(np.nanmean(ae[m][:, :, j]) - np.nanmean(ae[twin][:, :, j]))
+                r[v]["diff_vs_integer_twin_ci"] = boot(groups, lambda ii: np.nanmean(ae[m][ii, :, j]) - np.nanmean(ae[twin][ii, :, j])).tolist()
+            if m == "fde":
+                r[v]["diff_vs_ou"] = float(np.nanmean(ae[m][:, :, j]) - np.nanmean(ae["ou"][:, :, j]))
+                r[v]["diff_vs_ou_ci"] = boot(groups, lambda ii: np.nanmean(ae[m][ii, :, j]) - np.nanmean(ae["ou"][ii, :, j])).tolist()
             if m != "locf":
                 r[v]["diff_vs_locf_ci"] = boot(groups, lambda ii: np.nanmean(ae[m][ii, :, j]) - np.nanmean(ae["locf"][ii, :, j])).tolist()
             if m not in ("gru", "locf"):
@@ -72,7 +80,8 @@ def main():
              "brier": float(np.mean((p - ye) ** 2)), "ece": float(ece(ye, p))}
         r["auroc_ci"] = boot(ge, lambda ii: roc_auc_score(ye[ii], p[ii])).tolist()
         r["auprc_ci"] = boot(ge, lambda ii: average_precision_score(ye[ii], p[ii])).tolist()
-        for ref in ("lr", "gru"):
+        twin = {"fde": "ou", "fnode": "node", "fmech": "mech", "fpde": "pde"}.get(m)
+        for ref in ("lr", "gru", "ou") + ((twin,) if twin else ()):
             if m != ref:
                 q = O[f"p_{ref}"][elig]
                 r[f"dauroc_vs_{ref}"] = r["auroc"] - float(roc_auc_score(ye, q))

@@ -16,6 +16,9 @@ simulation study of persistent organ dysfunction (the Revised Atlanta definition
 | `hybrid` | `mech` + small neural correction + 2 free states (universal differential equation) |
 | `pde` | latent advection-diffusion-reaction PDE over a "time since stimulus" coordinate (McKendrick-von Foerster transport with dispersion), method of lines + RK4 |
 
+| `fde` | fractional-order mean reversion: Caputo D^alpha (x - mu) = -k (x - mu), alpha in [0.5, 2.5] fitted per variable (Adams-Bashforth-Moulton predictor-corrector) |
+| `fnode`, `fmech`, `fpde` | the latent neural ODE, mechanistic ODE and PDE with a Caputo time derivative of learned order alpha in (0.5, 2.5) |
+
 Why a PDE over time-since-stimulus and not over space: bedside vital signs have no spatial dimension, so a
 reaction-diffusion model in space cannot be fitted to them. The second dimension here is the age of each
 stimulus, which gives a distributed, dispersing delay between what happened and how physiology responds.
@@ -34,7 +37,7 @@ pip install -r requirements.txt
 python -m pytest tests
 ```
 Results land in `results/` (metrics.json, synthetic_results.json, tables, figures). One full run takes about
-35 minutes on 4 CPU cores.
+50 minutes on 4 CPU cores.
 
 ## Acute pancreatitis cohort from full MIMIC-IV (`penux_ode/ap_cohort.py`)
 Ready for when credentialed MIMIC-IV access is available. Selects adult admissions coded for acute pancreatitis
@@ -71,3 +74,25 @@ about half of all episodes; the model adds about 20 percentage points. The mean-
 toward its 24-hour mean, so the engine does not extrapolate a falling trend: its alerts are driven mainly by a low
 current MAP relative to recent values. `results/alert_engine_demo.json` is fitted on the demo cohort and is for
 demonstration only. `examples/synthetic_patient.csv` is invented data.
+
+## Fractional order (`penux_ode/fde.py`, fractional kinds in `models.py`)
+Cross-validated MAP forecast error (mmHg, mean over 1-6 h) and the change from the same model with integer order:
+
+| Model | Integer order | Fractional order | Change (95% CI) | Order |
+|---|---|---|---|---|
+| Mean reversion | 8.00 | 7.95 | -0.046 (-0.054 to -0.037) | 0.5 chosen (grid 0.5-2.5) |
+| Latent neural ODE | 8.10 | 8.04 | -0.067 (-0.104 to -0.033) | learned 1.08-1.13 |
+| Mechanistic ODE | 8.10 | 8.07 | -0.026 (-0.052 to 0.000) | learned 1.06-1.09 |
+| Latent PDE | 8.03 | 8.00 | -0.033 (-0.056 to -0.009) | learned 1.04-1.07 |
+
+Fractional order lowered MAP error a little in every model; hypotension discrimination did not change. The grid-fitted
+order sits at the lower end of the allowed range: refitting with orders down to 0.1 (`fde_sensitivity.py`) gives
+0.3-0.5 for MAP and 0.5 for heart rate, with almost flat error between 0.3 and 0.6. In the neural models the order
+moved only slightly from its starting value of 1 before early stopping, so those values say little about the true order.
+
+## Deterioration risk 3 hours ahead (`penux_ode/risk_horizon.py`)
+Deterioration = any observed MAP < 65 mmHg within 3 h (secondary: MAP < 65 or SpO2 < 90%). Organ-failure labels are
+not available in this cohort. Every model's forecast is turned into a risk by the same logistic layer, fitted on the
+other folds. AUROC is 0.767 with no dynamics (last values only) and 0.771-0.775 with any of the models (best: linear
+mean reversion, +0.008, 95% CI 0.003-0.012). At 70% target sensitivity: about 3.4 alerts per patient-day, PPV 0.33,
+56% of sustained episodes warned within the prior 3 h versus 40% for the same number of random alerts, median lead 2 h.

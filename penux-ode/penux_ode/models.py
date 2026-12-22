@@ -13,6 +13,11 @@ Models (all share the same GRU history encoder so that differences come from the
              du/dt = -c du/da + D d2u/da2 - lam u + R(u),   u: C channels on an N-point grid in a,
            R a small MLP acting locally in a, no inflow at a=0 during the forecast, no-flux at a=1.
            Solved by the method of lines (upwind advection, central diffusion) and RK4.
+  fnode, fmech, fpde   the same latent dynamics with a Caputo time derivative of learned order
+           alpha = 0.5 + 2 sigmoid(r) in (0.5, 2.5), solved with the fractional Adams-Bashforth-Moulton
+           predictor-corrector (Diethelm, Ford & Freed 2002). The encoder also gives z'(0) and z''(0); they enter
+           the Taylor part of the solution through smooth gates sigmoid(20 (alpha - 1)) and
+           sigmoid(20 (alpha - 2)), a differentiable relaxation of "use ceil(alpha) initial conditions".
 Every forecast is anchored at the last observed value: x(t+h) = x_last + W (z(h) - z(0)).
 """
 from __future__ import annotations
@@ -63,6 +68,35 @@ def rk4_path(f, z0, args, n_steps=int(HOR / DT), save_every=int(1 / DT)):
     return jnp.swapaxes(zs[save_every - 1::save_every], 0, 1)  # (B, HOR, dim)
 
 
+def _pw(x, a):
+    """x**a for x >= 0 with a safe gradient at x = 0."""
+    return jnp.where(x > 0, jnp.exp(a * jnp.log(jnp.maximum(x, 1e-12))), 0.0)
+
+
+def frac_abm_path(f, z0, dz0, ddz0, args, alpha, n_steps=int(HOR / DT), save_every=int(1 / DT), h=DT):
+    """Caputo D^alpha z = f(z) on [0, HOR]; returns z at 1..HOR hours, shape (B, HOR, dim)."""
+    from jax.scipy.special import gammaln
+    g1 = jax.nn.sigmoid(20 * (alpha - 1.0)); g2 = jax.nn.sigmoid(20 * (alpha - 2.0))
+    t = h * jnp.arange(n_steps + 1)
+    taylor = z0[:, None, :] + g1 * t[None, :, None] * dz0[:, None, :] + g2 * 0.5 * t[None, :, None] ** 2 * ddz0[:, None, :]
+    inv_g = jnp.exp(-gammaln(alpha)); c2 = _pw(jnp.asarray(h), alpha) * jnp.exp(-gammaln(alpha + 2))
+    ha = _pw(jnp.asarray(h), alpha) / alpha
+    fs = [f(z0, args)]; zs = [z0]
+    for n in range(n_steps):
+        j = jnp.arange(n + 1, dtype=jnp.float32)
+        b = ha * (_pw(n + 1 - j, alpha) - _pw(n - j, alpha))
+        F = jnp.stack(fs, 1)                                   # (B, n+1, dim)
+        zp = taylor[:, n + 1] + inv_g * jnp.einsum("j,bjd->bd", b, F)
+        a0 = _pw(jnp.asarray(float(n)), alpha + 1) - (n - alpha) * _pw(jnp.asarray(float(n + 1)), alpha)
+        jj = j[1:]
+        aj = _pw(n - jj + 2, alpha + 1) + _pw(n - jj, alpha + 1) - 2 * _pw(n - jj + 1, alpha + 1)
+        a = jnp.concatenate([a0[None], aj])
+        zn = taylor[:, n + 1] + c2 * (f(zp, args) + jnp.einsum("j,bjd->bd", a, F))
+        zs.append(zn); fs.append(f(zn, args))
+    Z = jnp.stack(zs[1:], 1)
+    return Z[:, save_every - 1::save_every]
+
+
 def mech_rhs(z, theta):
     """Reduced inflammation model. z=(P,N,D,C) >= 0, theta = log rate constants (B, 9)."""
     P, N, D, C = [jax.nn.relu(z[..., i]) for i in range(4)]
@@ -92,6 +126,13 @@ def pde_rhs(u, prm):
 
 
 def init_params(key, kind, d_in):
+    if kind in ("fnode", "fmech", "fpde"):
+        p = init_params(key, kind[1:], d_in)
+        k2 = jax.random.split(jax.random.fold_in(key, 7), 2)
+        L = p["W"].shape[0]
+        p["alpha_raw"] = jnp.asarray(np.log(1 / 3.0))            # alpha = 1 at start
+        p["dz0"] = _dense(k2[0], H, L, 0.01); p["ddz0"] = _dense(k2[1], H, L, 0.01)
+        return p
     ks = jax.random.split(key, 8)
     p = {"enc": init_gru(ks[0], d_in, H)}
     if kind == "gru":
@@ -126,13 +167,22 @@ def forward(p, kind, inp, last):
         return fc, _apply(p["cls"], h)[:, 0], {}
     z0 = _apply(p["z0"], h)
     aux = {}
+    frac = kind in ("fnode", "fmech", "fpde")
+    if frac:
+        kind = kind[1:]
+        alpha = 0.5 + 2.0 * jax.nn.sigmoid(p["alpha_raw"])
+        dz0, ddz0 = _apply(p["dz0"], h), _apply(p["ddz0"], h)
+        path = lambda f, z, a: frac_abm_path(f, z, dz0, ddz0, a, alpha)
+        aux["alpha"] = alpha
+    else:
+        path = rk4_path
     if kind == "node":
         f = lambda z, a: _apply(p["f2"], jnp.tanh(_apply(p["f1"], z)))
-        zs = rk4_path(f, z0, None)
+        zs = path(f, z0, None)
     elif kind == "pde":
         B = z0.shape[0]
         f = lambda z, prm: pde_rhs(z.reshape(B, PDE_C, PDE_N), prm).reshape(B, -1)
-        zs = rk4_path(f, z0, p["pde"])
+        zs = path(f, z0, p["pde"])
     else:
         theta = p["theta_mu"] + 2.0 * jnp.tanh(_apply(p["theta"], h))
         tau = jnp.exp(p["log_tau"])
@@ -144,8 +194,8 @@ def forward(p, kind, inp, last):
                 m = tau * mech_rhs(z[:, :4], th)
                 m = jnp.concatenate([m, -0.1 * z[:, 4:]], -1)
                 return m + _apply(p["g2"], jnp.tanh(_apply(p["g1"], z)))
-        zs = rk4_path(f, z0, theta)
-        aux = {"theta": theta, "z": zs, "z0": z0}
+        zs = path(f, z0, theta)
+        aux.update({"theta": theta, "z": zs, "z0": z0})
     fc = last[:, None, :] + jnp.einsum("bhl,lt->bht", zs - z0[:, None, :], p["W"])
     feat = jnp.concatenate([h, fc[:, :, 1].min(1, keepdims=True), (zs[:, -1, 2:3] if kind in ("mech", "hybrid") else zs[:, -1, :1])], -1)
     return fc, _apply(p["cls"], feat)[:, 0], aux

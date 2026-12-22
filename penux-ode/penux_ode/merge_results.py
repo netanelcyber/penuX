@@ -13,5 +13,8 @@ shutil.copy(os.path.join(base, "scale.npz"), out)
 la, lb = json.load(open(os.path.join(base, "train_log.json"))), json.load(open(os.path.join(extra, "train_log.json")))
 for fa, fb in zip(la["folds"], lb["folds"]):
     fa["models"].update(fb["models"])
+    for k in ("fde_params", "fde_integer_params"):
+        if k in fb:
+            fa[k] = fb[k]
 json.dump(la, open(os.path.join(out, "train_log.json"), "w"), indent=1)
 print("merged:", sorted(k for k in A if k.startswith(("fc_", "p_"))))

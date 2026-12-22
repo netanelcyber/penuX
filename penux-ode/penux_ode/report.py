@@ -15,7 +15,7 @@ fut = np.where((fi < hours[rows[:, 0]][:, None])[..., None], fut, np.nan)
 fig, ax = plt.subplots(1, 2, figsize=(9, 3.4))
 for k, v in enumerate(["MAP", "HR"]):
     j = TARGETS.index(v)
-    for m, st in zip(FC, ["k:", "C0-", "C1--", "C2-.", "C3-", "C4--", "C5-."]):
+    for m, st in zip([m for m in FC if m in ("locf", "ou", "fde", "gru", "node", "mech", "pde")], ["k:", "C0-", "C6-", "C1--", "C2-.", "C3-", "C5-."]):
         ax[k].plot(range(1, 7), np.nanmean(np.abs(O[f"fc_{m}"][:, :, j] - fut[:, :, j]), 0), st, label=NAMES[m], marker="o", ms=3)
     ax[k].set_xlabel("Forecast horizon (hours)"); ax[k].set_ylabel(f"MAE, {v} ({'mmHg' if v=='MAP' else 'beats/min'})")
     ax[k].set_title(v)
