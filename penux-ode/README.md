@@ -80,9 +80,9 @@ Cross-validated MAP forecast error (mmHg, mean over 1-6 h) and the change from t
 
 | Model | Integer order | Fractional order | Change (95% CI) | Order |
 |---|---|---|---|---|
-| Mean reversion | 8.00 | 7.95 | -0.046 (-0.054 to -0.037) | 0.5 chosen (grid 0.5-2.5) |
+| Mean reversion | 8.00 | 7.95 | -0.046 (-0.054 to -0.037) | 0.5-0.6 chosen (grid 0.5-2.5) |
 | Latent neural ODE | 8.10 | 8.04 | -0.067 (-0.104 to -0.033) | learned 1.08-1.13 |
-| Mechanistic ODE | 8.10 | 8.07 | -0.026 (-0.052 to 0.000) | learned 1.06-1.09 |
+| Mechanistic ODE | 8.10 | 8.07 | -0.026 (-0.052 to 0.000) | learned 1.06-1.10 |
 | Latent PDE | 8.03 | 8.00 | -0.033 (-0.056 to -0.009) | learned 1.04-1.07 |
 
 Fractional order lowered MAP error a little in every model; hypotension discrimination did not change. The grid-fitted
@@ -94,5 +94,5 @@ moved only slightly from its starting value of 1 before early stopping, so those
 Deterioration = any observed MAP < 65 mmHg within 3 h (secondary: MAP < 65 or SpO2 < 90%). Organ-failure labels are
 not available in this cohort. Every model's forecast is turned into a risk by the same logistic layer, fitted on the
 other folds. AUROC is 0.767 with no dynamics (last values only) and 0.771-0.775 with any of the models (best: linear
-mean reversion, +0.008, 95% CI 0.003-0.012). At 70% target sensitivity: about 3.4 alerts per patient-day, PPV 0.33,
+mean reversion, +0.007, 95% CI 0.003-0.012). At 70% target sensitivity: about 3.4 alerts per patient-day, PPV 0.33,
 56% of sustained episodes warned within the prior 3 h versus 40% for the same number of random alerts, median lead 2 h.
