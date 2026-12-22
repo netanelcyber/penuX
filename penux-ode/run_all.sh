@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Reproduce every number in the manuscript. Pass the two open MIMIC demo folders.
+# Usage: ./run_all.sh <mimic-iv-demo-2.2 dir> <mimic-iii-demo-1.4 dir> <work dir>
+set -euo pipefail
+M4="$1"; M3="$2"; W="$3"; mkdir -p "$W" results
+python3 -m penux_ode.data --mimic4 "$M4" --mimic3 "$M3" --out "$W/cohort"
+python3 -m penux_ode.train_eval --cohort "$W/cohort" --out "$W/results_real" --epochs 40 --seeds 3
+python3 -m penux_ode.metrics --cohort "$W/cohort" --res "$W/results_real"
+python3 -m penux_ode.synthetic --out "$W/results_syn" --sizes 50,200,800 --seeds 3
+cp "$W/results_real/metrics.json" "$W/results_real/train_log.json" "$W/results_syn/synthetic_results.json" results/
+python3 -m penux_ode.report "$W/results_real" "$W/cohort" results

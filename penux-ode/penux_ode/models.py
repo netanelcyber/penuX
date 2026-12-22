@@ -1,0 +1,133 @@
+"""Differential-equation models for PenuX, written in JAX. Research use only.
+
+Models (all share the same GRU history encoder so that differences come from the dynamics):
+  gru      discrete-time baseline: direct multi-horizon head on the encoder state
+  node     latent neural ODE (Chen et al. 2018; Rubanova et al. 2019): dz/dt = MLP(z)
+  mech     mechanistic latent ODE: 4 compartments (insult P, inflammation N, damage D,
+           anti-inflammation C) after the reduced acute-inflammation model of Reynolds et al. (2006),
+           with patient-specific rate constants inferred from the history (amortized), linear readout
+  hybrid   mech + a small neural correction term + 2 free latent states (grey-box / universal
+           differential equation, Rackauckas et al. 2020)
+Every forecast is anchored at the last observed value: x(t+h) = x_last + W (z(h) - z(0)).
+"""
+from __future__ import annotations
+import jax, jax.numpy as jnp
+import numpy as np
+
+H, HOR, DT = 32, 6, 0.5
+NT = 6  # forecast targets
+MECH_DEFAULT = np.log(np.array([1.0, 2.0, 1.0, 0.5, 0.5, 1.0, 0.2, 0.5, 0.3]))
+NP = len(MECH_DEFAULT)
+
+
+def _dense(key, i, o, scale=1.0):
+    return {"W": jax.random.normal(key, (i, o)) * scale / np.sqrt(i), "b": jnp.zeros(o)}
+
+
+def _apply(p, x):
+    return x @ p["W"] + p["b"]
+
+
+def init_gru(key, i, h):
+    k = jax.random.split(key, 2)
+    return {"x": _dense(k[0], i, 3 * h), "h": _dense(k[1], h, 3 * h)}
+
+
+def gru_step(p, h, x):
+    gx, gh = _apply(p["x"], x), _apply(p["h"], h)
+    hs = h.shape[-1]
+    r = jax.nn.sigmoid(gx[..., :hs] + gh[..., :hs]); u = jax.nn.sigmoid(gx[..., hs:2 * hs] + gh[..., hs:2 * hs])
+    n = jnp.tanh(gx[..., 2 * hs:] + r * gh[..., 2 * hs:])
+    return (1 - u) * n + u * h
+
+
+def encode(p, inp):
+    h0 = jnp.zeros((inp.shape[0], H))
+    hT, _ = jax.lax.scan(lambda h, x: (gru_step(p["enc"], h, x), None), h0, jnp.swapaxes(inp, 0, 1))
+    return hT
+
+
+def rk4_path(f, z0, args, n_steps=int(HOR / DT), save_every=int(1 / DT)):
+    def step(z, _):
+        k1 = f(z, args); k2 = f(z + DT / 2 * k1, args); k3 = f(z + DT / 2 * k2, args); k4 = f(z + DT * k3, args)
+        zn = z + DT / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
+        return zn, zn
+    _, zs = jax.lax.scan(step, z0, None, length=n_steps)
+    return jnp.swapaxes(zs[save_every - 1::save_every], 0, 1)  # (B, HOR, dim)
+
+
+def mech_rhs(z, theta):
+    """Reduced inflammation model. z=(P,N,D,C) >= 0, theta = log rate constants (B, 9)."""
+    P, N, D, C = [jax.nn.relu(z[..., i]) for i in range(4)]
+    kpg, kpn, knp, knd, mun, kdn, mud, kcn, muc = [jnp.exp(theta[..., i]) for i in range(NP)]
+    inh = 1.0 / (1.0 + C ** 2)
+    R = inh * (knp * P + knd * D + N)
+    fN = inh * N
+    dP = kpg * P * (1 - P) - kpn * fN * P
+    dN = R / (1 + R) - mun * N
+    dD = kdn * fN ** 2 / (0.25 + fN ** 2) - mud * D
+    dC = kcn * (N + D) / (1 + N + D) - muc * C
+    return jnp.stack([dP, dN, dD, dC], -1)
+
+
+def init_params(key, kind, d_in):
+    ks = jax.random.split(key, 8)
+    p = {"enc": init_gru(ks[0], d_in, H)}
+    if kind == "gru":
+        p["head"] = _dense(ks[1], H, HOR * NT, 0.1); p["cls"] = _dense(ks[2], H, 1, 0.1)
+        return p
+    L = {"node": 8, "mech": 4, "hybrid": 6}[kind]
+    p["z0"] = _dense(ks[1], H, L, 0.1)
+    p["W"] = jax.random.normal(ks[2], (L, NT)) * 0.1
+    p["cls"] = _dense(ks[3], H + 2, 1, 0.1)
+    if kind == "node":
+        p["f1"] = _dense(ks[4], L, 32); p["f2"] = _dense(ks[5], 32, L, 0.1)
+    else:
+        p["theta_mu"] = jnp.asarray(MECH_DEFAULT); p["theta"] = _dense(ks[4], H, NP, 0.01)
+        p["log_tau"] = jnp.zeros(())
+    if kind == "hybrid":
+        p["g1"] = _dense(ks[5], L, 16); p["g2"] = _dense(ks[6], 16, L, 0.01)
+    return p
+
+
+def forward(p, kind, inp, last):
+    """Returns forecast (B, HOR, NT) in standardized units, hypotension logit (B,), aux dict."""
+    h = encode(p, inp)
+    if kind == "gru":
+        fc = last[:, None, :] + _apply(p["head"], h).reshape(-1, HOR, NT)
+        return fc, _apply(p["cls"], h)[:, 0], {}
+    z0 = _apply(p["z0"], h)
+    aux = {}
+    if kind == "node":
+        f = lambda z, a: _apply(p["f2"], jnp.tanh(_apply(p["f1"], z)))
+        zs = rk4_path(f, z0, None)
+    else:
+        theta = p["theta_mu"] + 2.0 * jnp.tanh(_apply(p["theta"], h))
+        tau = jnp.exp(p["log_tau"])
+        z0 = z0.at[:, :4].set(jax.nn.softplus(z0[:, :4]))
+        if kind == "mech":
+            f = lambda z, th: tau * mech_rhs(z, th)
+        else:
+            def f(z, th):
+                m = tau * mech_rhs(z[:, :4], th)
+                m = jnp.concatenate([m, -0.1 * z[:, 4:]], -1)
+                return m + _apply(p["g2"], jnp.tanh(_apply(p["g1"], z)))
+        zs = rk4_path(f, z0, theta)
+        aux = {"theta": theta, "z": zs, "z0": z0}
+    fc = last[:, None, :] + jnp.einsum("bhl,lt->bht", zs - z0[:, None, :], p["W"])
+    feat = jnp.concatenate([h, fc[:, :, 1].min(1, keepdims=True), (zs[:, -1, 2:3] if kind != "node" else zs[:, -1, :1])], -1)
+    return fc, _apply(p["cls"], feat)[:, 0], aux
+
+
+def loss_fn(p, kind, batch, lam=1.0, reg=1e-3):
+    fc, logit, aux = forward(p, kind, batch["inp"], batch["last"])
+    m = jnp.isfinite(batch["fut"])
+    se = jnp.where(m, (fc - jnp.nan_to_num(batch["fut"])) ** 2, 0.0)
+    mse = se.sum() / jnp.maximum(m.sum(), 1)
+    e = batch["elig"]
+    bce = -(batch["y"] * jax.nn.log_sigmoid(logit) + (1 - batch["y"]) * jax.nn.log_sigmoid(-logit))
+    bce = (bce * e).sum() / jnp.maximum(e.sum(), 1)
+    r = 0.0
+    if kind == "hybrid":
+        r = reg * (jnp.sum(p["g2"]["W"] ** 2) + jnp.sum(p["g1"]["W"] ** 2))
+    return mse + lam * bce + r, (mse, bce)
