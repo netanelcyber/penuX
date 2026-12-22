@@ -96,3 +96,11 @@ not available in this cohort. Every model's forecast is turned into a risk by th
 other folds. AUROC is 0.767 with no dynamics (last values only) and 0.771-0.775 with any of the models (best: linear
 mean reversion, +0.007, 95% CI 0.003-0.012). At 70% target sensitivity: about 3.4 alerts per patient-day, PPV 0.33,
 56% of sustained episodes warned within the prior 3 h versus 40% for the same number of random alerts, median lead 2 h.
+
+## Warning horizons from 30 minutes to 6 hours (`risk_horizon.py`, `risk_subhour.py`, `horizon_figure.py`)
+MAP < 65 mmHg within 1, 2, 3 and 6 h on the hourly grid, and within 30, 45 and 90 min from raw charting times.
+MAP is charted about hourly (median interval 60 min; about 20% of intervals are 30 min or shorter), so the
+sub-hour windows mostly predict the next charted reading. AUROC: 0.765-0.779 from current values alone,
+0.774-0.785 with the best model at each horizon. Linear-ODE alerts at 70% target sensitivity: 4.9 per patient-day
+with 1 h lead at a 1 h horizon, 2.4 per patient-day with 4 h median lead at 6 h. See `results/table_horizons.csv`
+and `results/fig3_horizons.png`.

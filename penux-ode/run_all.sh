@@ -13,3 +13,6 @@ python3 -m penux_ode.alert evaluate --cohort "$W/cohort" --res "$W/results_real"
 python3 -m penux_ode.alert fit --cohort "$W/cohort" --out results/alert_engine_demo.json --sensitivity 0.7
 python3 -m penux_ode.risk_horizon --cohort "$W/cohort" --res "$W/results_real" --out results --horizon 3
 python3 -m penux_ode.fde_sensitivity "$W/cohort" results/fde_alpha_sensitivity.json
+for H in 1 2 6; do python3 -m penux_ode.risk_horizon --cohort "$W/cohort" --res "$W/results_real" --out results --horizon $H; done
+python3 -m penux_ode.risk_subhour --cohort "$W/cohort" --res "$W/results_real" --out results --mimic4 "$M4" --mimic3 "$M3"
+python3 -m penux_ode.horizon_figure results
