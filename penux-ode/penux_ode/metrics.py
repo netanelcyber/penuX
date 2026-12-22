@@ -5,11 +5,12 @@ import numpy as np, pandas as pd
 from sklearn.metrics import roc_auc_score, average_precision_score
 from .windows import TIDX, TARGETS, HOR
 
-FC_MODELS = ["locf", "ou", "gru", "node", "mech", "hybrid"]
-CLS_MODELS = ["lr", "ou", "gru", "node", "mech", "hybrid"]
+FC_MODELS = ["locf", "ou", "gru", "node", "mech", "hybrid", "pde"]
+CLS_MODELS = ["lr", "ou", "gru", "node", "mech", "hybrid", "pde"]
 NAMES = {"locf": "Last value carried forward", "lr": "Logistic regression (tabular)", "ou": "Linear mean-reversion ODE",
          "gru": "GRU (discrete time)", "node": "Latent neural ODE", "mech": "Mechanistic latent ODE",
-         "hybrid": "Hybrid mechanistic + neural ODE"}
+         "hybrid": "Hybrid mechanistic + neural ODE",
+         "pde": "Latent advection-diffusion PDE"}
 
 
 def ece(y, p, bins=10):
@@ -40,7 +41,8 @@ def main():
     ap.add_argument("--cohort", required=True); ap.add_argument("--res", required=True)
     a = ap.parse_args()
     X = np.load(a.cohort + "_X.npy"); meta = pd.read_csv(a.cohort + "_meta.csv"); hours = meta.hours.values
-    O = np.load(os.path.join(a.res, "oof.npz"))
+    O = dict(np.load(os.path.join(a.res, "oof.npz")))
+    FC_MODELS[:] = [m for m in FC_MODELS if f"fc_{m}" in O]; CLS_MODELS[:] = [m for m in CLS_MODELS if f"p_{m}" in O]
     rows, y, elig, groups = O["rows"], O["y"], O["elig"].astype(bool), O["groups"]
     fi = rows[:, 1][:, None] + np.arange(1, HOR + 1)[None]
     inside = fi < hours[rows[:, 0]][:, None]

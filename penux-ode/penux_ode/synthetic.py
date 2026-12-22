@@ -61,6 +61,12 @@ def init(key, kind):
     p = {"enc": M.init_gru(k[0], 3 * NCH, M.H)}
     if kind == "gru":
         p["cls"] = M._dense(k[1], M.H, 1, 0.1); return p
+    if kind == "pde":
+        L = M.PDE_C * M.PDE_N
+        p["z0"] = M._dense(k[1], M.H, L, 0.1); p["W"] = jax.random.normal(k[2], (L, NCH)) * 0.05
+        p["pde"] = {"c": jnp.zeros(M.PDE_C), "D": jnp.zeros(M.PDE_C), "lam": jnp.zeros(M.PDE_C),
+                    "r1": M._dense(k[3], M.PDE_C, 16), "r2": M._dense(k[4], 16, M.PDE_C, 0.01)}
+        return p
     L = 4 if kind == "mech" else 8
     p["z0"] = M._dense(k[1], M.H, L, 0.1); p["W"] = jax.random.normal(k[2], (L, NCH)) * 0.1
     if kind == "mech":
@@ -75,6 +81,9 @@ def rollout(p, kind, inp, last, steps=int((T_END - T_OBS) / M.DT)):
     if kind == "mech":
         th = p["theta_mu"] + 2 * jnp.tanh(M._apply(p["theta"], h)); z0 = jax.nn.softplus(z0)
         f = lambda z, a: M.mech_rhs(z, a)
+    elif kind == "pde":
+        B = z0.shape[0]; th = p["pde"]
+        f = lambda z, a: M.pde_rhs(z.reshape(B, M.PDE_C, M.PDE_N), a).reshape(B, -1)
     else:
         th = None; f = lambda z, a: M._apply(p["f2"], jnp.tanh(M._apply(p["f1"], z)))
     zs = M.rk4_path(f, z0, th, n_steps=steps)  # hours 13..72
@@ -110,6 +119,7 @@ def fit(kind, tr, seed, steps=1500, lr=3e-3):
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--out", required=True)
     ap.add_argument("--sizes", default="50,200,800"); ap.add_argument("--seeds", type=int, default=3)
+    ap.add_argument("--kinds", default="gru,mech,node")
     a = ap.parse_args(); os.makedirs(a.out, exist_ok=True)
     pool = simulate(4000, 0)
     d_thr = float(np.quantile(pool["Dmin"], 0.75))  # top quartile = "persistent dysfunction"
@@ -122,16 +132,17 @@ def main():
             inp, last = inputs(tr["X"])
             b = {"inp": inp, "last": last, "fut": tr["X"][:, T_OBS:], "y": ytr}
             row = {"n_train": n, "seed": s, "train_pos": int(ytr.sum())}
-            for kind in ["gru", "mech", "node"]:
+            for kind in a.kinds.split(","):
                 if kind == "gru" and ytr.sum() < 2:
                     continue
                 p = fit(kind, b, seed=s)
                 if kind == "gru":
                     pr = np.asarray(jax.nn.sigmoid(M._apply(p["cls"], M.encode(p, te_inp))[:, 0]))
                 else:
-                    xs, zs, th, z0 = [np.asarray(v) if v is not None else None for v in rollout(p, kind, inp, last)]
+                    xs = np.asarray(rollout(p, kind, inp, last)[0])
                     f_tr = np.concatenate([xs[:, 11:].mean(1), xs[:, 11:].min(1), xs[:, 11:].max(1)], 1)
-                    xt, zt, tht, _ = [np.asarray(v) if v is not None else None for v in rollout(p, kind, te_inp, te_last)]
+                    ro = rollout(p, kind, te_inp, te_last); xt, zt = np.asarray(ro[0]), np.asarray(ro[1])
+                    tht = np.asarray(ro[2]) if kind == "mech" else None
                     f_te = np.concatenate([xt[:, 11:].mean(1), xt[:, 11:].min(1), xt[:, 11:].max(1)], 1)
                     clf = LogisticRegression(max_iter=5000).fit(f_tr, ytr) if 0 < ytr.sum() < n else None
                     pr = clf.predict_proba(f_te)[:, 1] if clf is not None else np.full(len(yte), ytr.mean())

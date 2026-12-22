@@ -47,9 +47,9 @@ def apply_policy(rows, score, thr, refractory):
     return alert
 
 
-def evaluate(cohort, res, out, models=("ou", "mech", "lr"), target_sens=(0.6, 0.7, 0.8), refractory=2, min_hours=1):
+def evaluate(cohort, res, out, models=("ou", "mech", "pde", "lr"), target_sens=(0.6, 0.7, 0.8), refractory=2, min_hours=1):
     X = np.load(cohort + "_X.npy"); meta = pd.read_csv(cohort + "_meta.csv"); hours = meta.hours.values
-    O = np.load(os.path.join(res, "oof.npz")); rows, y, elig, groups = O["rows"], O["y"], O["elig"].astype(bool), O["groups"]
+    O = dict(np.load(os.path.join(res, "oof.npz"))); models = [m for m in models if f"p_{m}" in O]; rows, y, elig, groups = O["rows"], O["y"], O["elig"].astype(bool), O["groups"]
     folds = np.zeros(len(rows), int)
     for f, (_, te) in enumerate(GroupKFold(n_splits=5).split(rows, groups=groups)):
         folds[te] = f

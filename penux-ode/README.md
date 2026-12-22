@@ -14,6 +14,11 @@ simulation study of persistent organ dysfunction (the Revised Atlanta definition
 | `node` | latent neural ODE, dz/dt = MLP(z), RK4 |
 | `mech` | mechanistic latent ODE: insult P, inflammation N, damage D, anti-inflammation C (after Reynolds et al. 2006), patient-specific rate constants inferred from the last 24 h |
 | `hybrid` | `mech` + small neural correction + 2 free states (universal differential equation) |
+| `pde` | latent advection-diffusion-reaction PDE over a "time since stimulus" coordinate (McKendrick-von Foerster transport with dispersion), method of lines + RK4 |
+
+Why a PDE over time-since-stimulus and not over space: bedside vital signs have no spatial dimension, so a
+reaction-diffusion model in space cannot be fitted to them. The second dimension here is the age of each
+stimulus, which gives a distributed, dispersing delay between what happened and how physiology responds.
 
 All neural models share one GRU history encoder, so differences come from the dynamics.
 
@@ -29,7 +34,7 @@ pip install -r requirements.txt
 python -m pytest tests
 ```
 Results land in `results/` (metrics.json, synthetic_results.json, tables, figures). One full run takes about
-25 minutes on 4 CPU cores.
+35 minutes on 4 CPU cores.
 
 ## Acute pancreatitis cohort from full MIMIC-IV (`penux_ode/ap_cohort.py`)
 Ready for when credentialed MIMIC-IV access is available. Selects adult admissions coded for acute pancreatitis
@@ -58,6 +63,7 @@ Cross-validated alert burden on the demo cohort (thresholds chosen on the other 
 |---|---|---|---|---|---|
 | Linear mean-reversion ODE | 2.85 | 0.48 | 70.9% | 51.2% | 4 h |
 | Mechanistic latent ODE | 2.79 | 0.47 | 67.3% | 51.1% | 4 h |
+| Latent advection-diffusion PDE | 2.79 | 0.47 | 68.7% | 52.0% | 4 h |
 | Logistic regression | 2.92 | 0.45 | 66.9% | 51.6% | 4 h |
 
 Hypotension is frequent in this cohort (17.5% of observed hours), so random alerts at the same rate already catch

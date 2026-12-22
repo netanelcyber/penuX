@@ -8,6 +8,11 @@ Models (all share the same GRU history encoder so that differences come from the
            with patient-specific rate constants inferred from the history (amortized), linear readout
   hybrid   mech + a small neural correction term + 2 free latent states (grey-box / universal
            differential equation, Rackauckas et al. 2020)
+  pde      latent advection-diffusion-reaction PDE over a "time since stimulus" coordinate a in [0, 1]
+           (McKendrick-von Foerster transport with diffusion = a distributed, dispersing delay):
+             du/dt = -c du/da + D d2u/da2 - lam u + R(u),   u: C channels on an N-point grid in a,
+           R a small MLP acting locally in a, no inflow at a=0 during the forecast, no-flux at a=1.
+           Solved by the method of lines (upwind advection, central diffusion) and RK4.
 Every forecast is anchored at the last observed value: x(t+h) = x_last + W (z(h) - z(0)).
 """
 from __future__ import annotations
@@ -18,6 +23,8 @@ H, HOR, DT = 32, 6, 0.5
 NT = 6  # forecast targets
 MECH_DEFAULT = np.log(np.array([1.0, 2.0, 1.0, 0.5, 0.5, 1.0, 0.2, 0.5, 0.3]))
 NP = len(MECH_DEFAULT)
+PDE_C, PDE_N = 4, 8          # channels, grid points in a
+PDE_DA = 1.0 / PDE_N
 
 
 def _dense(key, i, o, scale=1.0):
@@ -70,11 +77,32 @@ def mech_rhs(z, theta):
     return jnp.stack([dP, dN, dD, dC], -1)
 
 
+def pde_rhs(u, prm):
+    """u: (B, C, N). Bounded coefficients keep explicit RK4 (step DT) stable."""
+    c = 0.15 * jax.nn.sigmoid(prm["c"])[None, :, None]        # advection speed, a-units per hour
+    D = 0.005 * jax.nn.sigmoid(prm["D"])[None, :, None]       # diffusion
+    lam = 0.25 * jax.nn.sigmoid(prm["lam"])[None, :, None]    # decay
+    left = jnp.concatenate([jnp.zeros_like(u[..., :1]), u[..., :-1]], -1)      # inflow 0 at a=0
+    right = jnp.concatenate([u[..., 1:], u[..., -1:]], -1)                     # no-flux at a=1
+    adv = -c * (u - left) / PDE_DA
+    dif = D * (right - 2 * u + left) / PDE_DA ** 2
+    loc = jnp.swapaxes(u, 1, 2)                                                # (B, N, C) local reaction
+    rea = jnp.swapaxes(_apply(prm["r2"], jnp.tanh(_apply(prm["r1"], loc))), 1, 2)
+    return adv + dif - lam * u + rea
+
+
 def init_params(key, kind, d_in):
     ks = jax.random.split(key, 8)
     p = {"enc": init_gru(ks[0], d_in, H)}
     if kind == "gru":
         p["head"] = _dense(ks[1], H, HOR * NT, 0.1); p["cls"] = _dense(ks[2], H, 1, 0.1)
+        return p
+    if kind == "pde":
+        L = PDE_C * PDE_N
+        p["z0"] = _dense(ks[1], H, L, 0.1); p["W"] = jax.random.normal(ks[2], (L, NT)) * 0.05
+        p["cls"] = _dense(ks[3], H + 2, 1, 0.1)
+        p["pde"] = {"c": jnp.zeros(PDE_C), "D": jnp.zeros(PDE_C), "lam": jnp.zeros(PDE_C),
+                    "r1": _dense(ks[4], PDE_C, 16), "r2": _dense(ks[5], 16, PDE_C, 0.01)}
         return p
     L = {"node": 8, "mech": 4, "hybrid": 6}[kind]
     p["z0"] = _dense(ks[1], H, L, 0.1)
@@ -101,6 +129,10 @@ def forward(p, kind, inp, last):
     if kind == "node":
         f = lambda z, a: _apply(p["f2"], jnp.tanh(_apply(p["f1"], z)))
         zs = rk4_path(f, z0, None)
+    elif kind == "pde":
+        B = z0.shape[0]
+        f = lambda z, prm: pde_rhs(z.reshape(B, PDE_C, PDE_N), prm).reshape(B, -1)
+        zs = rk4_path(f, z0, p["pde"])
     else:
         theta = p["theta_mu"] + 2.0 * jnp.tanh(_apply(p["theta"], h))
         tau = jnp.exp(p["log_tau"])
@@ -115,7 +147,7 @@ def forward(p, kind, inp, last):
         zs = rk4_path(f, z0, theta)
         aux = {"theta": theta, "z": zs, "z0": z0}
     fc = last[:, None, :] + jnp.einsum("bhl,lt->bht", zs - z0[:, None, :], p["W"])
-    feat = jnp.concatenate([h, fc[:, :, 1].min(1, keepdims=True), (zs[:, -1, 2:3] if kind != "node" else zs[:, -1, :1])], -1)
+    feat = jnp.concatenate([h, fc[:, :, 1].min(1, keepdims=True), (zs[:, -1, 2:3] if kind in ("mech", "hybrid") else zs[:, -1, :1])], -1)
     return fc, _apply(p["cls"], feat)[:, 0], aux
 
 

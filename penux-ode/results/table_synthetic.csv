@@ -1,4 +1,4 @@
-n_train,gru_auroc_mean,gru_auroc_std,mech_auroc_mean,mech_auroc_std,node_auroc_mean,node_auroc_std,mech_rmse,node_rmse,mech_D_corr_min,mech_D_corr_max
-50,0.698,0.072,0.954,0.001,0.956,0.002,0.703,0.717,-0.141,0.766
-200,0.853,0.002,0.961,0.005,0.955,0.003,0.631,0.64,0.389,0.799
-800,0.95,0.013,0.97,0.002,0.969,0.002,0.564,0.568,-0.203,0.863
+n_train,gru_auroc_mean,gru_auroc_std,mech_auroc_mean,mech_auroc_std,node_auroc_mean,node_auroc_std,pde_auroc_mean,pde_auroc_std,pde_rmse,mech_rmse,node_rmse,mech_D_corr_min,mech_D_corr_max
+50,0.698,0.072,0.954,0.001,0.956,0.002,0.956,0.003,0.684,0.703,0.717,-0.141,0.766
+200,0.853,0.002,0.961,0.005,0.955,0.003,0.958,0.006,0.658,0.631,0.64,0.389,0.799
+800,0.95,0.013,0.97,0.002,0.969,0.002,0.967,0.001,0.572,0.564,0.568,-0.203,0.863

@@ -37,3 +37,13 @@ def test_alert_engine_scores_and_explains():
     assert 0 <= r["risk"] <= 1 and len(r["forecast_map_1_6h"]) == 6 and "MAP" in r["reason"]
     low = falling.assign(MAP=60.0)
     assert eng.score(low)["alert"] is False  # already hypotensive: no early warning
+
+
+def test_pde_model_shapes_and_stability():
+    p = M.init_params(jax.random.PRNGKey(0), "pde", 33)
+    fc, lg, _ = M.forward(p, "pde", jnp.zeros((3, 24, 33)), jnp.zeros((3, M.NT)))
+    assert fc.shape == (3, M.HOR, M.NT) and np.isfinite(np.asarray(fc)).all()
+    prm = dict(p["pde"]); prm.update(c=jnp.full(M.PDE_C, 50.), D=jnp.full(M.PDE_C, 50.), lam=jnp.full(M.PDE_C, 50.))
+    u0 = jnp.ones((1, M.PDE_C * M.PDE_N))
+    z = M.rk4_path(lambda z, a: M.pde_rhs(z.reshape(1, M.PDE_C, M.PDE_N), a).reshape(1, -1), u0, prm, n_steps=400, save_every=400)
+    assert np.isfinite(np.asarray(z)).all() and float(jnp.abs(z).max()) < 10  # bounded coefficients keep RK4 stable
