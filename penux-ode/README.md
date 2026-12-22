@@ -41,3 +41,27 @@ python -m penux_ode.ap_cohort --mimic4 /path/to/mimiciv/3.1 --out /data/ap_cohor
 ```
 Outputs `_X.npy` (admissions x hours x variables), `_of.npy` (hourly organ-failure state per system), `_meta.csv`
 (labels, CKD flag) and `_schema.json`. Known approximations are listed in the module docstring.
+
+## Hourly hypotension early warning (`penux_ode/alert.py`)
+Scores each hour with the linear mean-reversion ODE plus a logistic layer and alerts when the 6-hour risk of
+MAP < 65 mmHg passes a threshold, staying silent for 2 h after an alert. No alert is issued while MAP is already
+below 65. Every alert carries a readable reason (risk and forecast minimum MAP).
+```bash
+python -m penux_ode.alert evaluate --cohort <work>/cohort --res <work>/results_real --out results
+python -m penux_ode.alert fit --cohort <work>/cohort --out results/alert_engine_demo.json --sensitivity 0.7
+python -m penux_ode.alert score --model results/alert_engine_demo.json --csv examples/synthetic_patient.csv
+```
+Cross-validated alert burden on the demo cohort (thresholds chosen on the other folds only), threshold set for
+70% sensitivity, sustained episodes (2+ observed hours below 65):
+
+| Model | Alerts per patient-day | Alert PPV | Episodes warned in the prior 6 h | Same number of random alerts | Median lead |
+|---|---|---|---|---|---|
+| Linear mean-reversion ODE | 2.85 | 0.48 | 70.9% | 51.2% | 4 h |
+| Mechanistic latent ODE | 2.79 | 0.47 | 67.3% | 51.1% | 4 h |
+| Logistic regression | 2.92 | 0.45 | 66.9% | 51.6% | 4 h |
+
+Hypotension is frequent in this cohort (17.5% of observed hours), so random alerts at the same rate already catch
+about half of all episodes; the model adds about 20 percentage points. The mean-reversion forecast pulls MAP back
+toward its 24-hour mean, so the engine does not extrapolate a falling trend: its alerts are driven mainly by a low
+current MAP relative to recent values. `results/alert_engine_demo.json` is fitted on the demo cohort and is for
+demonstration only. `examples/synthetic_patient.csv` is invented data.

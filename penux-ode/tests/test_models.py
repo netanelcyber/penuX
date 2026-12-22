@@ -24,3 +24,16 @@ def test_forecast_anchored_at_last_value():
     p["W"] = jnp.zeros_like(p["W"])
     fc, _, _ = M.forward(p, "mech", inp, last)
     assert np.allclose(np.asarray(fc), 3.0)
+
+
+def test_alert_engine_scores_and_explains():
+    import pandas as pd
+    from penux_ode.alert import AlertEngine
+    eng = AlertEngine(mean=[85, 80, 120, 18, 97, 37], std=[15, 12, 20, 5, 2, 0.7],
+                      k=[0.2, 0.4, 0.3, 0.4, 0.4, 0.2], coef=[-1.5, -0.5, 0.0, 0.0], intercept=-1.0, threshold=0.3)
+    falling = pd.DataFrame({"HR": 90, "SBP": 110, "RR": 18, "SpO2": 97, "TempC": np.nan,
+                            "MAP": np.linspace(85, 67, 12)})
+    r = eng.score(falling)
+    assert 0 <= r["risk"] <= 1 and len(r["forecast_map_1_6h"]) == 6 and "MAP" in r["reason"]
+    low = falling.assign(MAP=60.0)
+    assert eng.score(low)["alert"] is False  # already hypotensive: no early warning

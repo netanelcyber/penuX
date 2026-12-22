@@ -9,3 +9,5 @@ python3 -m penux_ode.metrics --cohort "$W/cohort" --res "$W/results_real"
 python3 -m penux_ode.synthetic --out "$W/results_syn" --sizes 50,200,800 --seeds 3
 cp "$W/results_real/metrics.json" "$W/results_real/train_log.json" "$W/results_syn/synthetic_results.json" results/
 python3 -m penux_ode.report "$W/results_real" "$W/cohort" results
+python3 -m penux_ode.alert evaluate --cohort "$W/cohort" --res "$W/results_real" --out results
+python3 -m penux_ode.alert fit --cohort "$W/cohort" --out results/alert_engine_demo.json --sensitivity 0.7
